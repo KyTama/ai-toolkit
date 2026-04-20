@@ -11,65 +11,47 @@ Any function that performs complex operations, accesses external APIs, or has si
 
 **Incorrect (external call in workflow):**
 
-```go
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	// External API call directly in workflow - not checkpointed!
-	resp, err := http.Get("https://api.example.com/data")
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	return string(body), nil
+```typescript
+async function myWorkflowFn() {
+  // External API call directly in workflow - not checkpointed!
+  const response = await fetch("https://api.example.com/data");
+  return await response.json();
+}
+const myWorkflow = DBOS.registerWorkflow(myWorkflowFn);
+```
+
+**Correct (external call in step using `DBOS.runStep`):**
+
+```typescript
+async function fetchData() {
+  return await fetch("https://api.example.com/data").then(r => r.json());
+}
+
+async function myWorkflowFn() {
+  const data = await DBOS.runStep(fetchData, { name: "fetchData" });
+  return data;
+}
+const myWorkflow = DBOS.registerWorkflow(myWorkflowFn);
+```
+
+`DBOS.runStep` can also accept an inline arrow function:
+
+```typescript
+async function myWorkflowFn() {
+  const data = await DBOS.runStep(
+    () => fetch("https://api.example.com/data").then(r => r.json()),
+    { name: "fetchData" }
+  );
+  return data;
 }
 ```
 
-**Correct (external call in step using `dbos.RunAsStep`):**
-
-```go
-func fetchData(ctx context.Context) (string, error) {
-	resp, err := http.Get("https://api.example.com/data")
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	return string(body), nil
-}
-
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	data, err := dbos.RunAsStep(ctx, fetchData, dbos.WithStepName("fetchData"))
-	if err != nil {
-		return "", err
-	}
-	return data, nil
-}
-```
-
-`dbos.RunAsStep` can also accept an inline closure:
-
-```go
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	data, err := dbos.RunAsStep(ctx, func(ctx context.Context) (string, error) {
-		resp, err := http.Get("https://api.example.com/data")
-		if err != nil {
-			return "", err
-		}
-		defer resp.Body.Close()
-		body, _ := io.ReadAll(resp.Body)
-		return string(body), nil
-	}, dbos.WithStepName("fetchData"))
-	return data, err
-}
-```
-
-Step type signature: `type Step[R any] func(ctx context.Context) (R, error)`
+Alternatively, you can use `DBOS.registerStep` to pre-register a step or `@DBOS.step()` as a class decorator, but `DBOS.runStep` is preferred for most use cases.
 
 Step requirements:
-- The function must accept a `context.Context` parameter — use the one provided, not the workflow's context
 - Inputs and outputs must be serializable to JSON
-- Cannot start or enqueue workflows from within steps
-- Calling a step from within another step makes the inner call part of the outer step's execution
+- Cannot call, start, or enqueue workflows from within steps
+- Calling a step from another step makes the called step part of the calling step's execution
 
 When to use steps:
 - API calls to external services
@@ -78,4 +60,4 @@ When to use steps:
 - Getting current time
 - Any non-deterministic operation
 
-Reference: [DBOS Steps](https://docs.dbos.dev/golang/tutorials/step-tutorial)
+Reference: [DBOS Steps](https://docs.dbos.dev/typescript/tutorials/step-tutorial)

@@ -7,43 +7,57 @@ tags: queue, listen, worker, process, configuration
 
 ## Control Which Queues a Worker Listens To
 
-Use `ListenQueues` to make a process only dequeue from specific queues. This enables heterogeneous worker pools.
+Configure `listenQueues` in DBOS configuration to make a process only dequeue from specific queues. This enables heterogeneous worker pools.
 
 **Incorrect (all workers process all queues):**
 
-```go
-cpuQueue := dbos.NewWorkflowQueue(ctx, "cpu_queue")
-gpuQueue := dbos.NewWorkflowQueue(ctx, "gpu_queue")
+```typescript
+import { DBOS, WorkflowQueue } from "@dbos-inc/dbos-sdk";
+
+const cpuQueue = new WorkflowQueue("cpu_queue");
+const gpuQueue = new WorkflowQueue("gpu_queue");
 
 // Every worker processes both CPU and GPU tasks
 // GPU tasks on CPU workers will fail or be slow!
-dbos.Launch(ctx)
+DBOS.setConfig({
+  name: "my-app",
+  systemDatabaseUrl: process.env.DBOS_SYSTEM_DATABASE_URL,
+});
+await DBOS.launch();
 ```
 
 **Correct (selective queue listening):**
 
-```go
-cpuQueue := dbos.NewWorkflowQueue(ctx, "cpu_queue")
-gpuQueue := dbos.NewWorkflowQueue(ctx, "gpu_queue")
+```typescript
+import { DBOS, WorkflowQueue } from "@dbos-inc/dbos-sdk";
 
-workerType := os.Getenv("WORKER_TYPE") // "cpu" or "gpu"
+const cpuQueue = new WorkflowQueue("cpu_queue");
+const gpuQueue = new WorkflowQueue("gpu_queue");
 
-if workerType == "gpu" {
-	ctx.ListenQueues(ctx, gpuQueue)
-} else if workerType == "cpu" {
-	ctx.ListenQueues(ctx, cpuQueue)
+async function main() {
+  const workerType = process.env.WORKER_TYPE; // "cpu" or "gpu"
+
+  const config: any = {
+    name: "my-app",
+    systemDatabaseUrl: process.env.DBOS_SYSTEM_DATABASE_URL,
+  };
+
+  if (workerType === "gpu") {
+    config.listenQueues = [gpuQueue];
+  } else if (workerType === "cpu") {
+    config.listenQueues = [cpuQueue];
+  }
+
+  DBOS.setConfig(config);
+  await DBOS.launch();
 }
-
-dbos.Launch(ctx)
 ```
 
-`ListenQueues` only controls dequeuing. A CPU worker can still enqueue tasks onto the GPU queue:
+`listenQueues` only controls dequeuing. A CPU worker can still enqueue tasks onto the GPU queue:
 
-```go
+```typescript
 // From a CPU worker, enqueue onto the GPU queue
-dbos.RunWorkflow(ctx, gpuTask, "data",
-	dbos.WithQueue(gpuQueue.Name),
-)
+await DBOS.startWorkflow(gpuTask, { queueName: gpuQueue.name })("data");
 ```
 
-Reference: [Listening to Specific Queues](https://docs.dbos.dev/golang/tutorials/queue-tutorial#listening-to-specific-queues)
+Reference: [Explicit Queue Listening](https://docs.dbos.dev/typescript/tutorials/queue-tutorial#explicit-queue-listening)

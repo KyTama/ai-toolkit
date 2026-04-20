@@ -1,6 +1,6 @@
 # Section Definitions
 
-This file defines the rule categories for DBOS Go best practices. Rules are automatically assigned to sections based on their filename prefix.
+This file defines the rule categories for DBOS TypeScript best practices. Rules are automatically assigned to sections based on their filename prefix.
 
 ---
 
@@ -14,11 +14,11 @@ This file defines the rule categories for DBOS Go best practices. Rules are auto
 
 ## 3. Step (step)
 **Impact:** HIGH
-**Description:** Step creation, retries, concurrent steps with Go/Select, and when to use steps vs workflows.
+**Description:** Step creation, retries, transactions via datasources, and when to use steps vs workflows.
 
 ## 4. Queue (queue)
 **Impact:** HIGH
-**Description:** Queue creation, concurrency limits, rate limiting, partitioning, and priority.
+**Description:** WorkflowQueue creation, concurrency limits, rate limiting, partitioning, and priority.
 
 ## 5. Communication (comm)
 **Impact:** MEDIUM
@@ -26,15 +26,15 @@ This file defines the rule categories for DBOS Go best practices. Rules are auto
 
 ## 6. Pattern (pattern)
 **Impact:** MEDIUM
-**Description:** Common patterns including idempotency, scheduled workflows, debouncing, and durable sleep.
+**Description:** Common patterns including idempotency, scheduled workflows, debouncing, and class instances.
 
 ## 7. Testing (test)
 **Impact:** LOW-MEDIUM
-**Description:** Testing DBOS applications with Go's testing package, mocks, and integration test setup.
+**Description:** Testing DBOS applications with Jest, mocking, and integration test setup.
 
 ## 8. Client (client)
 **Impact:** MEDIUM
-**Description:** DBOS Client for interacting with DBOS from external applications.
+**Description:** DBOSClient for interacting with DBOS from external applications.
 
 ## 9. Advanced (advanced)
 **Impact:** LOW

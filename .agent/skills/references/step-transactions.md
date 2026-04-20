@@ -1,58 +1,68 @@
 ---
 title: Use Transactions for Database Operations
 impact: HIGH
-impactDescription: Transactions provide atomic database operations
-tags: transaction, database, postgres, sqlalchemy
+impactDescription: Transactions provide exactly-once database execution within workflows
+tags: step, transaction, database, datasource
 ---
 
 ## Use Transactions for Database Operations
 
-Transactions are a special type of step optimized for database access. They execute as a single database transaction. Only use with Postgres.
+Use datasource transactions for database operations within workflows. Transactions commit exactly once and are checkpointed for recovery.
 
-**Incorrect (database access in regular step):**
+**Incorrect (raw database query in workflow):**
 
-```python
-@DBOS.step()
-def save_to_db(data):
-    # For Postgres, use transactions instead of steps
-    # This doesn't get transaction guarantees
-    engine.execute("INSERT INTO table VALUES (?)", data)
+```typescript
+import { Pool } from "pg";
+const pool = new Pool();
+
+async function myWorkflowFn() {
+  // Direct database access in workflow - not checkpointed!
+  const result = await pool.query("INSERT INTO orders ...");
+}
 ```
 
-**Correct (using transaction):**
+**Correct (using a datasource transaction):**
 
-```python
-from sqlalchemy import text
-
-@DBOS.transaction()
-def save_to_db(name: str, value: str) -> None:
-    sql = text("INSERT INTO my_table (name, value) VALUES (:name, :value)")
-    DBOS.sql_session.execute(sql, {"name": name, "value": value})
-
-@DBOS.transaction()
-def get_from_db(name: str) -> str | None:
-    sql = text("SELECT value FROM my_table WHERE name = :name LIMIT 1")
-    row = DBOS.sql_session.execute(sql, {"name": name}).first()
-    return row[0] if row else None
+Install a datasource package (e.g., Knex):
+```
+npm i @dbos-inc/knex-datasource
 ```
 
-With SQLAlchemy ORM:
+Configure the datasource:
+```typescript
+import { KnexDataSource } from "@dbos-inc/knex-datasource";
 
-```python
-from sqlalchemy import Table, Column, String, MetaData, select
-
-greetings = Table("greetings", MetaData(),
-    Column("name", String),
-    Column("note", String))
-
-@DBOS.transaction()
-def insert_greeting(name: str, note: str) -> None:
-    DBOS.sql_session.execute(greetings.insert().values(name=name, note=note))
+const config = { client: "pg", connection: process.env.DBOS_DATABASE_URL };
+const dataSource = new KnexDataSource("app-db", config);
 ```
 
-Important:
-- Only use transactions with Postgres databases
-- For other databases, use regular steps
-- Never use `async def` with transactions
+Run transactions inline with `runTransaction`:
+```typescript
+async function insertOrderFn(userId: string, amount: number) {
+  const rows = await dataSource
+    .client("orders")
+    .insert({ user_id: userId, amount })
+    .returning("id");
+  return rows[0].id;
+}
 
-Reference: [DBOS Transactions](https://docs.dbos.dev/python/reference/decorators#transactions)
+async function myWorkflowFn(userId: string, amount: number) {
+  const orderId = await dataSource.runTransaction(
+    () => insertOrderFn(userId, amount),
+    { name: "insertOrder" }
+  );
+  return orderId;
+}
+const myWorkflow = DBOS.registerWorkflow(myWorkflowFn);
+```
+
+You can also pre-register a transaction function with `dataSource.registerTransaction`:
+```typescript
+const insertOrder = dataSource.registerTransaction(insertOrderFn);
+```
+
+Available datasource packages: `@dbos-inc/knex-datasource`, `@dbos-inc/kysely-datasource`, `@dbos-inc/drizzle-datasource`, `@dbos-inc/typeorm-datasource`, `@dbos-inc/prisma-datasource`, `@dbos-inc/nodepg-datasource`, `@dbos-inc/postgres-datasource`.
+
+Datasources require installing the DBOS schema (`transaction_completion` table) via `initializeDBOSSchema`.
+
+Reference: [Transactions & Datasources](https://docs.dbos.dev/typescript/tutorials/transaction-tutorial)

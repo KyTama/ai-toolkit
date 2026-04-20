@@ -1,34 +1,28 @@
 ---
-title: Clear, Action-Oriented Title (e.g., "Use Partial Indexes for Filtered Queries")
+title: Rule Title Here
 impact: MEDIUM
-impactDescription: 5-20x query speedup for filtered queries
-tags: indexes, query-optimization, performance
+impactDescription: Optional description of impact (e.g., "20-50% improvement")
+tags: tag1, tag2
 ---
 
-## [Rule Title]
+## Rule Title Here
 
-[1-2 sentence explanation of the problem and why it matters. Focus on performance impact.]
+**Impact: MEDIUM (optional impact description)**
 
-**Incorrect (describe the problem):**
+Brief explanation of the rule and why it matters. This should be clear and concise, explaining the performance implications.
 
-```sql
--- Comment explaining what makes this slow/problematic
-CREATE INDEX users_email_idx ON users(email);
+**Incorrect (description of what's wrong):**
 
-SELECT * FROM users WHERE email = 'user@example.com' AND deleted_at IS NULL;
--- This scans deleted records unnecessarily
+```typescript
+// Bad code example here
+const bad = example()
 ```
 
-**Correct (describe the solution):**
+**Correct (description of what's right):**
 
-```sql
--- Comment explaining why this is better
-CREATE INDEX users_active_email_idx ON users(email) WHERE deleted_at IS NULL;
-
-SELECT * FROM users WHERE email = 'user@example.com' AND deleted_at IS NULL;
--- Only indexes active users, 10x smaller index, faster queries
+```typescript
+// Good code example here
+const good = example()
 ```
 
-[Optional: Additional context, edge cases, or trade-offs]
-
-Reference: [Postgres Docs](https://www.postgresql.org/docs/current/)
+Reference: [Link to documentation or resource](https://example.com)

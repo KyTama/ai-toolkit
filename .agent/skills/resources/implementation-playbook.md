@@ -1,502 +1,621 @@
-# Accessibility Audit and Testing Implementation Playbook
+# Workflow Patterns Implementation Playbook
 
 This file contains detailed patterns, checklists, and code samples referenced by the skill.
 
-## Instructions
+# Workflow Patterns
 
-### 1. Automated Testing with axe-core
+Guide for implementing tasks using Conductor's TDD workflow, managing phase checkpoints, handling git commits, and executing the verification protocol that ensures quality throughout implementation.
 
-```javascript
-// accessibility-test.js
-const { AxePuppeteer } = require("@axe-core/puppeteer");
-const puppeteer = require("puppeteer");
+## When to Use This Skill
 
-class AccessibilityAuditor {
-  constructor(options = {}) {
-    this.wcagLevel = options.wcagLevel || "AA";
-    this.viewport = options.viewport || { width: 1920, height: 1080 };
-  }
+- Implementing tasks from a track's plan.md
+- Following TDD red-green-refactor cycle
+- Completing phase checkpoints
+- Managing git commits and notes
+- Understanding quality assurance gates
+- Handling verification protocols
+- Recording progress in plan files
 
-  async runFullAudit(url) {
-    const browser = await puppeteer.launch();
-    const page = await browser.newPage();
-    await page.setViewport(this.viewport);
-    await page.goto(url, { waitUntil: "networkidle2" });
+## TDD Task Lifecycle
 
-    const results = await new AxePuppeteer(page)
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .exclude(".no-a11y-check")
-      .analyze();
+Follow these 11 steps for each task:
 
-    await browser.close();
+### Step 1: Select Next Task
 
-    return {
-      url,
-      timestamp: new Date().toISOString(),
-      violations: results.violations.map((v) => ({
-        id: v.id,
-        impact: v.impact,
-        description: v.description,
-        help: v.help,
-        helpUrl: v.helpUrl,
-        nodes: v.nodes.map((n) => ({
-          html: n.html,
-          target: n.target,
-          failureSummary: n.failureSummary,
-        })),
-      })),
-      score: this.calculateScore(results),
-    };
-  }
+Read plan.md and identify the next pending `[ ]` task. Select tasks in order within the current phase. Do not skip ahead to later phases.
 
-  calculateScore(results) {
-    const weights = { critical: 10, serious: 5, moderate: 2, minor: 1 };
-    let totalWeight = 0;
-    results.violations.forEach((v) => {
-      totalWeight += weights[v.impact] || 0;
-    });
-    return Math.max(0, 100 - totalWeight);
-  }
-}
+### Step 2: Mark as In Progress
 
-// Component testing with jest-axe
-import { render } from "@testing-library/react";
-import { axe, toHaveNoViolations } from "jest-axe";
-
-expect.extend(toHaveNoViolations);
-
-describe("Accessibility Tests", () => {
-  it("should have no violations", async () => {
-    const { container } = render(<MyComponent />);
-    const results = await axe(container);
-    expect(results).toHaveNoViolations();
-  });
-});
-```
-
-### 2. Color Contrast Validation
-
-```javascript
-// color-contrast.js
-class ColorContrastAnalyzer {
-    constructor() {
-        this.wcagLevels = {
-            'AA': { normal: 4.5, large: 3 },
-            'AAA': { normal: 7, large: 4.5 }
-        };
-    }
-
-    async analyzePageContrast(page) {
-        const elements = await page.evaluate(() => {
-            return Array.from(document.querySelectorAll('*'))
-                .filter(el => el.innerText && el.innerText.trim())
-                .map(el => {
-                    const styles = window.getComputedStyle(el);
-                    return {
-                        text: el.innerText.trim().substring(0, 50),
-                        color: styles.color,
-                        backgroundColor: styles.backgroundColor,
-                        fontSize: parseFloat(styles.fontSize),
-                        fontWeight: styles.fontWeight
-                    };
-                });
-        });
-
-        return elements
-            .map(el => {
-                const contrast = this.calculateContrast(el.color, el.backgroundColor);
-                const isLarge = this.isLargeText(el.fontSize, el.fontWeight);
-                const required = isLarge ? this.wcagLevels.AA.large : this.wcagLevels.AA.normal;
-
-                if (contrast < required) {
-                    return {
-                        text: el.text,
-                        currentContrast: contrast.toFixed(2),
-                        requiredContrast: required,
-                        foreground: el.color,
-                        background: el.backgroundColor
-                    };
-                }
-                return null;
-            })
-            .filter(Boolean);
-    }
-
-    calculateContrast(fg, bg) {
-        const l1 = this.relativeLuminance(this.parseColor(fg));
-        const l2 = this.relativeLuminance(this.parseColor(bg));
-        const lighter = Math.max(l1, l2);
-        const darker = Math.min(l1, l2);
-        return (lighter + 0.05) / (darker + 0.05);
-    }
-
-    relativeLuminance(rgb) {
-        const [r, g, b] = rgb.map(val => {
-            val = val / 255;
-            return val <= 0.03928 ? val / 12.92 : Math.pow((val + 0.055) / 1.055, 2.4);
-        });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    }
-}
-
-// High contrast CSS
-@media (prefers-contrast: high) {
-    :root {
-        --text-primary: #000;
-        --bg-primary: #fff;
-        --border-color: #000;
-    }
-    a { text-decoration: underline !important; }
-    button, input { border: 2px solid var(--border-color) !important; }
-}
-```
-
-### 3. Keyboard Navigation Testing
-
-```javascript
-// keyboard-navigation.js
-class KeyboardNavigationTester {
-  async testKeyboardNavigation(page) {
-    const results = {
-      focusableElements: [],
-      missingFocusIndicators: [],
-      keyboardTraps: [],
-    };
-
-    // Get all focusable elements
-    const focusable = await page.evaluate(() => {
-      const selector =
-        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
-      return Array.from(document.querySelectorAll(selector)).map((el) => ({
-        tagName: el.tagName.toLowerCase(),
-        text: el.innerText || el.value || el.placeholder || "",
-        tabIndex: el.tabIndex,
-      }));
-    });
-
-    results.focusableElements = focusable;
-
-    // Test tab order and focus indicators
-    for (let i = 0; i < focusable.length; i++) {
-      await page.keyboard.press("Tab");
-
-      const focused = await page.evaluate(() => {
-        const el = document.activeElement;
-        return {
-          tagName: el.tagName.toLowerCase(),
-          hasFocusIndicator: window.getComputedStyle(el).outline !== "none",
-        };
-      });
-
-      if (!focused.hasFocusIndicator) {
-        results.missingFocusIndicators.push(focused);
-      }
-    }
-
-    return results;
-  }
-}
-
-// Enhance keyboard accessibility
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    const modal = document.querySelector(".modal.open");
-    if (modal) closeModal(modal);
-  }
-});
-
-// Make div clickable accessible
-document.querySelectorAll("[onclick]").forEach((el) => {
-  if (!["a", "button", "input"].includes(el.tagName.toLowerCase())) {
-    el.setAttribute("tabindex", "0");
-    el.setAttribute("role", "button");
-    el.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        el.click();
-        e.preventDefault();
-      }
-    });
-  }
-});
-```
-
-### 4. Screen Reader Testing
-
-```javascript
-// screen-reader-test.js
-class ScreenReaderTester {
-  async testScreenReaderCompatibility(page) {
-    return {
-      landmarks: await this.testLandmarks(page),
-      headings: await this.testHeadingStructure(page),
-      images: await this.testImageAccessibility(page),
-      forms: await this.testFormAccessibility(page),
-    };
-  }
-
-  async testHeadingStructure(page) {
-    const headings = await page.evaluate(() => {
-      return Array.from(
-        document.querySelectorAll("h1, h2, h3, h4, h5, h6"),
-      ).map((h) => ({
-        level: parseInt(h.tagName[1]),
-        text: h.textContent.trim(),
-        isEmpty: !h.textContent.trim(),
-      }));
-    });
-
-    const issues = [];
-    let previousLevel = 0;
-
-    headings.forEach((heading, index) => {
-      if (heading.level > previousLevel + 1 && previousLevel !== 0) {
-        issues.push({
-          type: "skipped-level",
-          message: `Heading level ${heading.level} skips from level ${previousLevel}`,
-        });
-      }
-      if (heading.isEmpty) {
-        issues.push({ type: "empty-heading", index });
-      }
-      previousLevel = heading.level;
-    });
-
-    if (!headings.some((h) => h.level === 1)) {
-      issues.push({ type: "missing-h1", message: "Page missing h1 element" });
-    }
-
-    return { headings, issues };
-  }
-
-  async testFormAccessibility(page) {
-    const forms = await page.evaluate(() => {
-      return Array.from(document.querySelectorAll("form")).map((form) => {
-        const inputs = form.querySelectorAll("input, textarea, select");
-        return {
-          fields: Array.from(inputs).map((input) => ({
-            type: input.type || input.tagName.toLowerCase(),
-            id: input.id,
-            hasLabel: input.id
-              ? !!document.querySelector(`label[for="${input.id}"]`)
-              : !!input.closest("label"),
-            hasAriaLabel: !!input.getAttribute("aria-label"),
-            required: input.required,
-          })),
-        };
-      });
-    });
-
-    const issues = [];
-    forms.forEach((form, i) => {
-      form.fields.forEach((field, j) => {
-        if (!field.hasLabel && !field.hasAriaLabel) {
-          issues.push({ type: "missing-label", form: i, field: j });
-        }
-      });
-    });
-
-    return { forms, issues };
-  }
-}
-
-// ARIA patterns
-const ariaPatterns = {
-  modal: `
-<div role="dialog" aria-labelledby="modal-title" aria-modal="true">
-    <h2 id="modal-title">Modal Title</h2>
-    <button aria-label="Close">×</button>
-</div>`,
-
-  tabs: `
-<div role="tablist" aria-label="Navigation">
-    <button role="tab" aria-selected="true" aria-controls="panel-1">Tab 1</button>
-</div>
-<div role="tabpanel" id="panel-1" aria-labelledby="tab-1">Content</div>`,
-
-  form: `
-<label for="name">Name <span aria-label="required">*</span></label>
-<input id="name" required aria-required="true" aria-describedby="name-error">
-<span id="name-error" role="alert" aria-live="polite"></span>`,
-};
-```
-
-### 5. Manual Testing Checklist
+Update plan.md to mark the task as `[~]`:
 
 ```markdown
-## Manual Accessibility Testing
-
-### Keyboard Navigation
-
-- [ ] All interactive elements accessible via Tab
-- [ ] Buttons activate with Enter/Space
-- [ ] Esc key closes modals
-- [ ] Focus indicator always visible
-- [ ] No keyboard traps
-- [ ] Logical tab order
-
-### Screen Reader
-
-- [ ] Page title descriptive
-- [ ] Headings create logical outline
-- [ ] Images have alt text
-- [ ] Form fields have labels
-- [ ] Error messages announced
-- [ ] Dynamic updates announced
-
-### Visual
-
-- [ ] Text resizes to 200% without loss
-- [ ] Color not sole means of info
-- [ ] Focus indicators have sufficient contrast
-- [ ] Content reflows at 320px
-- [ ] Animations can be paused
-
-### Cognitive
-
-- [ ] Instructions clear and simple
-- [ ] Error messages helpful
-- [ ] No time limits on forms
-- [ ] Navigation consistent
-- [ ] Important actions reversible
+- [~] **Task 2.1**: Implement user validation
 ```
 
-### 6. Remediation Examples
+Commit this status change separately from implementation.
 
-```javascript
-// Fix missing alt text
-document.querySelectorAll("img:not([alt])").forEach((img) => {
-  const isDecorative =
-    img.role === "presentation" || img.closest('[role="presentation"]');
-  img.setAttribute("alt", isDecorative ? "" : img.title || "Image");
-});
+### Step 3: RED - Write Failing Tests
 
-// Fix missing labels
-document
-  .querySelectorAll("input:not([aria-label]):not([id])")
-  .forEach((input) => {
-    if (input.placeholder) {
-      input.setAttribute("aria-label", input.placeholder);
-    }
-  });
+Write tests that define the expected behavior before writing implementation:
 
-// React accessible components
-const AccessibleButton = ({ children, onClick, ariaLabel, ...props }) => (
-  <button onClick={onClick} aria-label={ariaLabel} {...props}>
-    {children}
-  </button>
-);
+- Create test file if needed
+- Write test cases covering happy path
+- Write test cases covering edge cases
+- Write test cases covering error conditions
+- Run tests - they should FAIL
 
-const LiveRegion = ({ message, politeness = "polite" }) => (
-  <div
-    role="status"
-    aria-live={politeness}
-    aria-atomic="true"
-    className="sr-only"
-  >
-    {message}
-  </div>
-);
+Example:
+
+```python
+def test_validate_user_email_valid():
+    user = User(email="test@example.com")
+    assert user.validate_email() is True
+
+def test_validate_user_email_invalid():
+    user = User(email="invalid")
+    assert user.validate_email() is False
 ```
 
-### 7. CI/CD Integration
+### Step 4: GREEN - Implement Minimum Code
 
-```yaml
-# .github/workflows/accessibility.yml
-name: Accessibility Tests
+Write the minimum code necessary to make tests pass:
 
-on: [push, pull_request]
+- Focus on making tests green, not perfection
+- Avoid premature optimization
+- Keep implementation simple
+- Run tests - they should PASS
 
-jobs:
-  a11y-tests:
-    runs-on: ubuntu-latest
+### Step 5: REFACTOR - Improve Clarity
 
-    steps:
-      - uses: actions/checkout@v3
+With green tests, improve the code:
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: "18"
+- Extract common patterns
+- Improve naming
+- Remove duplication
+- Simplify logic
+- Run tests after each change - they should remain GREEN
 
-      - name: Install and build
-        run: |
-          npm ci
-          npm run build
+### Step 6: Verify Coverage
 
-      - name: Start server
-        run: |
-          npm start &
-          npx wait-on http://localhost:3000
+Check test coverage meets the 80% target:
 
-      - name: Run axe tests
-        run: npm run test:a11y
-
-      - name: Run pa11y
-        run: npx pa11y http://localhost:3000 --standard WCAG2AA --threshold 0
-
-      - name: Upload report
-        uses: actions/upload-artifact@v3
-        if: always()
-        with:
-          name: a11y-report
-          path: a11y-report.html
+```bash
+pytest --cov=module --cov-report=term-missing
 ```
 
-### 8. Reporting
+If coverage is below 80%:
 
-```javascript
-// report-generator.js
-class AccessibilityReportGenerator {
-  generateHTMLReport(auditResults) {
-    return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <title>Accessibility Audit</title>
-    <style>
-        body { font-family: Arial, sans-serif; margin: 20px; }
-        .summary { background: #f0f0f0; padding: 20px; border-radius: 8px; }
-        .score { font-size: 48px; font-weight: bold; }
-        .violation { margin: 20px 0; padding: 15px; border: 1px solid #ddd; }
-        .critical { border-color: #f00; background: #fee; }
-        .serious { border-color: #fa0; background: #ffe; }
-    </style>
-</head>
+- Identify uncovered lines
+- Add tests for missing paths
+- Re-run coverage check
+
+### Step 7: Document Deviations
+
+If implementation deviated from plan or introduced new dependencies:
+
+- Update tech-stack.md with new dependencies
+- Note deviations in plan.md task comments
+- Update spec.md if requirements changed
+
+### Step 8: Commit Implementation
+
+Create a focused commit for the task:
+
+```bash
+git add -A
+git commit -m "feat(user): implement email validation
+
+- Add validate_email method to User class
+- Handle empty and malformed emails
+- Add comprehensive test coverage
+
+Task: 2.1
+Track: user-auth_20250115"
+```
+
+Commit message format:
+
+- Type: feat, fix, refactor, test, docs, chore
+- Scope: affected module or component
+- Summary: imperative, present tense
+- Body: bullet points of changes
+- Footer: task and track references
+
+### Step 9: Attach Git Notes
+
+Add rich task summary as git note:
+
+```bash
+git notes add -m "Task 2.1: Implement user validation
+
+Summary:
+- Added email validation using regex pattern
+- Handles edge cases: empty, no @, no domain
+- Coverage: 94% on validation module
+
+Files changed:
+- src/models/user.py (modified)
+- tests/test_user.py (modified)
+
+Decisions:
+- Used simple regex over email-validator library
+- Reason: No external dependency for basic validation"
+```
+
+### Step 10: Update Plan with SHA
+
+Update plan.md to mark task complete with commit SHA:
+
+```markdown
+- [x] **Task 2.1**: Implement user validation `abc1234`
+```
+
+### Step 11: Commit Plan Update
+
+Commit the plan status update:
+
+```bash
+git add conductor/tracks/*/plan.md
+git commit -m "docs: update plan - task 2.1 complete
+
+Track: user-auth_20250115"
+```
+
+## Phase Completion Protocol
+
+When all tasks in a phase are complete, execute the verification protocol:
+
+### Identify Changed Files
+
+List all files modified since the last checkpoint:
+
+```bash
+git diff --name-only <last-checkpoint-sha>..HEAD
+```
+
+### Ensure Test Coverage
+
+For each modified file:
+
+1. Identify corresponding test file
+2. Verify tests exist for new/changed code
+3. Run coverage for modified modules
+4. Add tests if coverage < 80%
+
+### Run Full Test Suite
+
+Execute complete test suite:
+
+```bash
+pytest -v --tb=short
+```
+
+All tests must pass before proceeding.
+
+### Generate Manual Verification Steps
+
+Create checklist of manual verifications:
+
+```markdown
+## Phase 1 Verification Checklist
+
+- [ ] User can register with valid email
+- [ ] Invalid email shows appropriate error
+- [ ] Database stores user correctly
+- [ ] API returns expected response codes
+```
+
+### WAIT for User Approval
+
+Present verification checklist to user:
+
+```
+Phase 1 complete. Please verify:
+1. [ ] Test suite passes (automated)
+2. [ ] Coverage meets target (automated)
+3. [ ] Manual verification items (requires human)
+
+Respond with 'approved' to continue, or note issues.
+```
+
+Do NOT proceed without explicit approval.
+
+### Create Checkpoint Commit
+
+After approval, create checkpoint commit:
+
+```bash
+git add -A
+git commit -m "checkpoint: phase 1 complete - user-auth_20250115
+
+Verified:
+- All tests passing
+- Coverage: 87%
+- Manual verification approved
+
+Phase 1 tasks:
+- [x] Task 1.1: Setup database schema
+- [x] Task 1.2: Implement user model
+- [x] Task 1.3: Add validation logic"
+```
+
+### Record Checkpoint SHA
+
+Update plan.md checkpoints table:
+
+```markdown
+## Checkpoints
+
+| Phase   | Checkpoint SHA | Date       | Status   |
+| ------- | -------------- | ---------- | -------- |
+| Phase 1 | def5678        | 2025-01-15 | verified |
+| Phase 2 |                |            | pending  |
+```
+
+## Quality Assurance Gates
+
+Before marking any task complete, verify these gates:
+
+### Passing Tests
+
+- All existing tests pass
+- New tests pass
+- No test regressions
+
+### Coverage >= 80%
+
+- New code has 80%+ coverage
+- Overall project coverage maintained
+- Critical paths fully covered
+
+### Style Compliance
+
+- Code follows style guides
+- Linting passes
+- Formatting correct
+
+### Documentation
+
+- Public APIs documented
+- Complex logic explained
+- README updated if needed
+
+### Type Safety
+
+- Type hints present (if applicable)
+- Type checker passes
+- No type: ignore without reason
+
+### No Linting Errors
+
+- Zero linter errors
+- Warnings addressed or justified
+- Static analysis clean
+
+### Mobile Compatibility
+
+If applicable:
+
+- Responsive design verified
+- Touch interactions work
+- Performance acceptable
+
+### Security Audit
+
+- No secrets in code
+- Input validation present
+- Authentication/authorization correct
+- Dependencies vulnerability-free
+
+## Git Integration
+
+### Commit Message Format
+
+```
+<type>(<scope>): <subject>
+
 <body>
-    <h1>Accessibility Audit Report</h1>
-    <p>Generated: ${new Date().toLocaleString()}</p>
 
-    <div class="summary">
-        <h2>Summary</h2>
-        <div class="score">${auditResults.score}/100</div>
-        <p>Total Violations: ${auditResults.violations.length}</p>
-    </div>
-
-    <h2>Violations</h2>
-    ${auditResults.violations
-      .map(
-        (v) => `
-        <div class="violation ${v.impact}">
-            <h3>${v.help}</h3>
-            <p><strong>Impact:</strong> ${v.impact}</p>
-            <p>${v.description}</p>
-            <a href="${v.helpUrl}">Learn more</a>
-        </div>
-    `,
-      )
-      .join("")}
-</body>
-</html>`;
-  }
-}
+<footer>
 ```
 
-## Output Format
+Types:
 
-1. **Accessibility Score**: Overall compliance with WCAG levels
-2. **Violation Report**: Detailed issues with severity and fixes
-3. **Test Results**: Automated and manual test outcomes
-4. **Remediation Guide**: Step-by-step fixes for each issue
-5. **Code Examples**: Accessible component implementations
+- `feat`: New feature
+- `fix`: Bug fix
+- `refactor`: Code change without feature/fix
+- `test`: Adding tests
+- `docs`: Documentation
+- `chore`: Maintenance
 
-Focus on creating inclusive experiences that work for all users, regardless of their abilities or assistive technologies.
+### Git Notes for Rich Summaries
+
+Attach detailed notes to commits:
+
+```bash
+git notes add -m "<detailed summary>"
+```
+
+View notes:
+
+```bash
+git log --show-notes
+```
+
+Benefits:
+
+- Preserves context without cluttering commit message
+- Enables semantic queries across commits
+- Supports track-based operations
+
+### SHA Recording in plan.md
+
+Always record the commit SHA when completing tasks:
+
+```markdown
+- [x] **Task 1.1**: Setup schema `abc1234`
+- [x] **Task 1.2**: Add model `def5678`
+```
+
+This enables:
+
+- Traceability from plan to code
+- Semantic revert operations
+- Progress auditing
+
+## Verification Checkpoints
+
+### Why Checkpoints Matter
+
+Checkpoints create restore points for semantic reversion:
+
+- Revert to end of any phase
+- Maintain logical code state
+- Enable safe experimentation
+
+### When to Create Checkpoints
+
+Create checkpoint after:
+
+- All phase tasks complete
+- All phase verifications pass
+- User approval received
+
+### Checkpoint Commit Content
+
+Include in checkpoint commit:
+
+- All uncommitted changes
+- Updated plan.md
+- Updated metadata.json
+- Any documentation updates
+
+### How to Use Checkpoints
+
+For reverting:
+
+```bash
+# Revert to end of Phase 1
+git revert --no-commit <phase-2-commits>...
+git commit -m "revert: rollback to phase 1 checkpoint"
+```
+
+For review:
+
+```bash
+# See what changed in Phase 2
+git diff <phase-1-sha>..<phase-2-sha>
+```
+
+## Handling Deviations
+
+During implementation, deviations from the plan may occur. Handle them systematically:
+
+### Types of Deviations
+
+**Scope Addition**
+Discovered requirement not in original spec.
+
+- Document in spec.md as new requirement
+- Add tasks to plan.md
+- Note addition in task comments
+
+**Scope Reduction**
+Feature deemed unnecessary during implementation.
+
+- Mark tasks as `[-]` (skipped) with reason
+- Update spec.md scope section
+- Document decision rationale
+
+**Technical Deviation**
+Different implementation approach than planned.
+
+- Note deviation in task completion comment
+- Update tech-stack.md if dependencies changed
+- Document why original approach was unsuitable
+
+**Requirement Change**
+Understanding of requirement changes during work.
+
+- Update spec.md with corrected requirement
+- Adjust plan.md tasks if needed
+- Re-verify acceptance criteria
+
+### Deviation Documentation Format
+
+When completing a task with deviation:
+
+```markdown
+- [x] **Task 2.1**: Implement validation `abc1234`
+  - DEVIATION: Used library instead of custom code
+  - Reason: Better edge case handling
+  - Impact: Added email-validator to dependencies
+```
+
+## Error Recovery
+
+### Failed Tests After GREEN
+
+If tests fail after reaching GREEN:
+
+1. Do NOT proceed to REFACTOR
+2. Identify which test started failing
+3. Check if refactoring broke something
+4. Revert to last known GREEN state
+5. Re-approach the implementation
+
+### Checkpoint Rejection
+
+If user rejects a checkpoint:
+
+1. Note rejection reason in plan.md
+2. Create tasks to address issues
+3. Complete remediation tasks
+4. Request checkpoint approval again
+
+### Blocked by Dependency
+
+If task cannot proceed:
+
+1. Mark task as `[!]` with blocker description
+2. Check if other tasks can proceed
+3. Document expected resolution timeline
+4. Consider creating dependency resolution track
+
+## TDD Variations by Task Type
+
+### Data Model Tasks
+
+```
+RED: Write test for model creation and validation
+GREEN: Implement model class with fields
+REFACTOR: Add computed properties, improve types
+```
+
+### API Endpoint Tasks
+
+```
+RED: Write test for request/response contract
+GREEN: Implement endpoint handler
+REFACTOR: Extract validation, improve error handling
+```
+
+### Integration Tasks
+
+```
+RED: Write test for component interaction
+GREEN: Wire components together
+REFACTOR: Improve error propagation, add logging
+```
+
+### Refactoring Tasks
+
+```
+RED: Add characterization tests for current behavior
+GREEN: Apply refactoring (tests should stay green)
+REFACTOR: Clean up any introduced complexity
+```
+
+## Working with Existing Tests
+
+When modifying code with existing tests:
+
+### Extend, Don't Replace
+
+- Keep existing tests passing
+- Add new tests for new behavior
+- Update tests only when requirements change
+
+### Test Migration
+
+When refactoring changes test structure:
+
+1. Run existing tests (should pass)
+2. Add new tests for refactored code
+3. Migrate test cases to new structure
+4. Remove old tests only after new tests pass
+
+### Regression Prevention
+
+After any change:
+
+1. Run full test suite
+2. Check for unexpected failures
+3. Investigate any new failures
+4. Fix regressions before proceeding
+
+## Checkpoint Verification Details
+
+### Automated Verification
+
+Run before requesting approval:
+
+```bash
+# Test suite
+pytest -v --tb=short
+
+# Coverage
+pytest --cov=src --cov-report=term-missing
+
+# Linting
+ruff check src/ tests/
+
+# Type checking (if applicable)
+mypy src/
+```
+
+### Manual Verification Guidance
+
+For manual items, provide specific instructions:
+
+```markdown
+## Manual Verification Steps
+
+### User Registration
+
+1. Navigate to /register
+2. Enter valid email: test@example.com
+3. Enter password meeting requirements
+4. Click Submit
+5. Verify success message appears
+6. Verify user appears in database
+
+### Error Handling
+
+1. Enter invalid email: "notanemail"
+2. Verify error message shows
+3. Verify form retains other entered data
+```
+
+## Performance Considerations
+
+### Test Suite Performance
+
+Keep test suite fast:
+
+- Use fixtures to avoid redundant setup
+- Mock slow external calls
+- Run subset during development, full suite at checkpoints
+
+### Commit Performance
+
+Keep commits atomic:
+
+- One logical change per commit
+- Complete thought, not work-in-progress
+- Tests should pass after every commit
+
+## Best Practices
+
+1. **Never skip RED**: Always write failing tests first
+2. **Small commits**: One logical change per commit
+3. **Immediate updates**: Update plan.md right after task completion
+4. **Wait for approval**: Never skip checkpoint verification
+5. **Rich git notes**: Include context that helps future understanding
+6. **Coverage discipline**: Don't accept coverage below target
+7. **Quality gates**: Check all gates before marking complete
+8. **Sequential phases**: Complete phases in order
+9. **Document deviations**: Note any changes from original plan
+10. **Clean state**: Each commit should leave code in working state
+11. **Fast feedback**: Run relevant tests frequently during development
+12. **Clear blockers**: Address blockers promptly, don't work around them

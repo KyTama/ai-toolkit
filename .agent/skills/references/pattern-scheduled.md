@@ -7,57 +7,40 @@ tags: pattern, scheduled, cron, recurring
 
 ## Create Scheduled Workflows
 
-Use `dbos.WithSchedule` when registering a workflow to run it on a cron schedule. Each scheduled invocation runs exactly once per interval.
+Use `DBOS.registerScheduled` to run workflows on a cron schedule. Each scheduled invocation runs exactly once per interval.
 
-**Incorrect (manual scheduling with goroutine):**
+**Incorrect (manual scheduling with setInterval):**
 
-```go
+```typescript
 // Manual scheduling is not durable and misses intervals during downtime
-go func() {
-	for {
-		generateReport()
-		time.Sleep(60 * time.Second)
-	}
-}()
+setInterval(async () => {
+  await generateReport();
+}, 60000);
 ```
 
-**Correct (using WithSchedule):**
+**Correct (using DBOS.registerScheduled):**
 
-```go
-// Scheduled workflow must accept time.Time as input
-func everyThirtySeconds(ctx dbos.DBOSContext, scheduledTime time.Time) (string, error) {
-	fmt.Println("Running scheduled task at:", scheduledTime)
-	return "done", nil
+```typescript
+import { DBOS } from "@dbos-inc/dbos-sdk";
+
+async function everyThirtySecondsFn(scheduledTime: Date, actualTime: Date) {
+  DBOS.logger.info("Running scheduled task");
 }
+const everyThirtySeconds = DBOS.registerWorkflow(everyThirtySecondsFn);
+DBOS.registerScheduled(everyThirtySeconds, { crontab: "*/30 * * * * *" });
 
-func dailyReport(ctx dbos.DBOSContext, scheduledTime time.Time) (string, error) {
-	_, err := dbos.RunAsStep(ctx, func(ctx context.Context) (string, error) {
-		return generateReport()
-	}, dbos.WithStepName("generateReport"))
-	return "report generated", err
+async function dailyReportFn(scheduledTime: Date, actualTime: Date) {
+  await DBOS.runStep(generateReport, { name: "generateReport" });
 }
-
-func main() {
-	ctx, _ := dbos.NewDBOSContext(context.Background(), config)
-	defer dbos.Shutdown(ctx, 30*time.Second)
-
-	dbos.RegisterWorkflow(ctx, everyThirtySeconds,
-		dbos.WithSchedule("*/30 * * * * *"),
-	)
-	dbos.RegisterWorkflow(ctx, dailyReport,
-		dbos.WithSchedule("0 0 9 * * *"), // 9 AM daily
-	)
-
-	dbos.Launch(ctx)
-	select {} // Block forever
-}
+const dailyReport = DBOS.registerWorkflow(dailyReportFn);
+DBOS.registerScheduled(dailyReport, { crontab: "0 9 * * *" });
 ```
 
-Scheduled workflows must accept exactly one parameter of type `time.Time` representing the scheduled execution time.
+Scheduled workflows must accept exactly two parameters: `scheduledTime` (Date) and `actualTime` (Date).
 
-DBOS crontab uses 6 fields with second precision:
+DBOS crontab supports 5 or 6 fields (optional seconds):
 ```text
-┌────────────── second
+┌────────────── second (optional)
 │ ┌──────────── minute
 │ │ ┌────────── hour
 │ │ │ ┌──────── day of month
@@ -66,4 +49,21 @@ DBOS crontab uses 6 fields with second precision:
 * * * * * *
 ```
 
-Reference: [Scheduled Workflows](https://docs.dbos.dev/golang/tutorials/workflow-tutorial#scheduled-workflows)
+Retroactive execution (for missed intervals):
+
+```typescript
+import { DBOS, SchedulerMode } from "@dbos-inc/dbos-sdk";
+
+async function fridayNightJobFn(scheduledTime: Date, actualTime: Date) {
+  // Runs even if the app was offline during the scheduled time
+}
+const fridayNightJob = DBOS.registerWorkflow(fridayNightJobFn);
+DBOS.registerScheduled(fridayNightJob, {
+  crontab: "0 21 * * 5",
+  mode: SchedulerMode.ExactlyOncePerInterval,
+});
+```
+
+Scheduled workflows cannot be applied to instance methods.
+
+Reference: [Scheduled Workflows](https://docs.dbos.dev/typescript/tutorials/scheduled-workflows)

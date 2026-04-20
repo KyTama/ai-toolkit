@@ -7,63 +7,51 @@ tags: communication, events, status, key-value
 
 ## Use Events for Workflow Status Publishing
 
-Workflows can publish events (key-value pairs) with `dbos.SetEvent`. Other code can read events with `dbos.GetEvent`. Events are persisted and useful for real-time progress monitoring.
+Workflows can publish events (key-value pairs) with `DBOS.setEvent`. Other code can read events with `DBOS.getEvent`. Events are persisted and useful for real-time progress monitoring.
 
 **Incorrect (using external state for progress):**
 
-```go
-var progress int // Global variable - not durable!
+```typescript
+let progress = 0; // Global variable - not durable!
 
-func processData(ctx dbos.DBOSContext, input string) (string, error) {
-	progress = 50 // Not persisted, lost on restart
-	return input, nil
+async function processDataFn() {
+  progress = 50; // Not persisted, lost on restart
 }
+const processData = DBOS.registerWorkflow(processDataFn);
 ```
 
 **Correct (using events):**
 
-```go
-func processData(ctx dbos.DBOSContext, input string) (string, error) {
-	dbos.SetEvent(ctx, "status", "processing")
-	_, err := dbos.RunAsStep(ctx, stepOne, dbos.WithStepName("stepOne"))
-	if err != nil {
-		return "", err
-	}
-	dbos.SetEvent(ctx, "progress", 50)
-	_, err = dbos.RunAsStep(ctx, stepTwo, dbos.WithStepName("stepTwo"))
-	if err != nil {
-		return "", err
-	}
-	dbos.SetEvent(ctx, "progress", 100)
-	dbos.SetEvent(ctx, "status", "complete")
-	return "done", nil
+```typescript
+async function processDataFn() {
+  await DBOS.setEvent("status", "processing");
+  await DBOS.runStep(stepOne, { name: "stepOne" });
+  await DBOS.setEvent("progress", 50);
+  await DBOS.runStep(stepTwo, { name: "stepTwo" });
+  await DBOS.setEvent("progress", 100);
+  await DBOS.setEvent("status", "complete");
 }
+const processData = DBOS.registerWorkflow(processDataFn);
 
 // Read events from outside the workflow
-status, err := dbos.GetEventstring
-progress, err := dbos.GetEventint
+const status = await DBOS.getEvent<string>(workflowID, "status", 0);
+const progress = await DBOS.getEvent<number>(workflowID, "progress", 0);
+// Returns null if the event doesn't exist within the timeout (default 60s)
 ```
 
 Events are useful for interactive workflows. For example, a checkout workflow can publish a payment URL for the caller to redirect to:
 
-```go
-func checkoutWorkflow(ctx dbos.DBOSContext, order Order) (string, error) {
-	paymentURL, err := dbos.RunAsStep(ctx, func(ctx context.Context) (string, error) {
-		return createPayment(order)
-	}, dbos.WithStepName("createPayment"))
-	if err != nil {
-		return "", err
-	}
-	dbos.SetEvent(ctx, "paymentURL", paymentURL)
-	// Continue processing...
-	return "success", nil
+```typescript
+async function checkoutWorkflowFn() {
+  const paymentURL = await DBOS.runStep(createPayment, { name: "createPayment" });
+  await DBOS.setEvent("paymentURL", paymentURL);
+  // Continue processing...
 }
+const checkoutWorkflow = DBOS.registerWorkflow(checkoutWorkflowFn);
 
 // HTTP handler starts workflow and reads the payment URL
-handle, _ := dbos.RunWorkflow(ctx, checkoutWorkflow, order)
-url, _ := dbos.GetEventstring, "paymentURL", 300*time.Second)
+const handle = await DBOS.startWorkflow(checkoutWorkflow)();
+const url = await DBOS.getEvent<string>(handle.workflowID, "paymentURL", 300);
 ```
 
-`GetEvent` blocks until the event is set or the timeout expires. It returns the zero value of the type if the timeout is reached.
-
-Reference: [Workflow Events](https://docs.dbos.dev/golang/tutorials/workflow-communication#workflow-events)
+Reference: [Workflow Events](https://docs.dbos.dev/typescript/tutorials/workflow-communication#workflow-events)

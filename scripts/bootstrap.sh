@@ -18,6 +18,11 @@ echo "→ Building ~/.claude/CLAUDE.md..."
 mkdir -p "$HOME/.claude"
 cat "$KIT_DIR/_shared.md" "$KIT_DIR/_personal.md" "$KIT_DIR/_claude_specific.md" > "$HOME/.claude/CLAUDE.md"
 
+# Build global CODEX.md (AGENTS.md)
+echo "→ Building ~/.codex/AGENTS.md..."
+mkdir -p "$HOME/.codex"
+cat "$KIT_DIR/_shared.md" "$KIT_DIR/_personal.md" "$KIT_DIR/_codex_specific.md" > "$HOME/.codex/AGENTS.md"
+
 # Project-level setup (only if path provided)
 if [ -n "$PROJECT_DIR" ]; then
   echo ""
@@ -39,7 +44,14 @@ if [ -n "$PROJECT_DIR" ]; then
     echo "→ CLAUDE.md exists, skipping"
   fi
 
-  echo "→ Edit the Project Context section in GEMINI.md / CLAUDE.md before starting"
+  if [ ! -f "$PROJECT_DIR/CODEX.md" ]; then
+    cp "$KIT_DIR/templates/CODEX.project.md" "$PROJECT_DIR/CODEX.md"
+    echo "→ Created $PROJECT_DIR/CODEX.md"
+  else
+    echo "→ CODEX.md exists, skipping"
+  fi
+
+  echo "→ Edit the Project Context section in GEMINI.md / CLAUDE.md / CODEX.md before starting"
 fi
 
 echo ""

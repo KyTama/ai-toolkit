@@ -7,26 +7,27 @@ tags: workflow, timeout, cancellation, duration
 
 ## Set Workflow Timeouts
 
-Set a timeout for a workflow by using Go's `context.WithTimeout` or `dbos.WithTimeout` on the DBOS context. When the timeout expires, the workflow and all its children are cancelled.
+Set a timeout for a workflow by passing `timeoutMS` to `DBOS.startWorkflow`. When the timeout expires, the workflow and all its children are cancelled.
 
 **Incorrect (no timeout for potentially long workflow):**
 
-```go
+```typescript
 // No timeout - could run indefinitely
-handle, err := dbos.RunWorkflow(ctx, processTask, "data")
+const handle = await DBOS.startWorkflow(processTask)("data");
 ```
 
 **Correct (with timeout):**
 
-```go
-// Create a context with a 5-minute timeout
-timedCtx, cancel := dbos.WithTimeout(ctx, 5*time.Minute)
-defer cancel()
-
-handle, err := dbos.RunWorkflow(timedCtx, processTask, "data")
-if err != nil {
-	log.Fatal(err)
+```typescript
+async function processTaskFn(data: string) {
+  // ...
 }
+const processTask = DBOS.registerWorkflow(processTaskFn);
+
+// Timeout after 5 minutes (in milliseconds)
+const handle = await DBOS.startWorkflow(processTask, {
+  timeoutMS: 5 * 60 * 1000,
+})("data");
 ```
 
 Key timeout behaviors:
@@ -35,4 +36,4 @@ Key timeout behaviors:
 - Cancellation happens at the **beginning of the next step** - the current step completes first
 - Cancelling a workflow also cancels all **child workflows**
 
-Reference: [Workflow Timeouts](https://docs.dbos.dev/golang/tutorials/workflow-tutorial#workflow-timeouts)
+Reference: [Workflow Timeouts](https://docs.dbos.dev/typescript/tutorials/workflow-tutorial#workflow-timeouts)

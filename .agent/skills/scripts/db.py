@@ -1,13 +1,16 @@
 """
-Camada de persistência SQLite para a skill Instagram.
+Camada de persistencia SQLite para a skill Sentinel.
+
+Armazena auditorias, findings, snapshots de skills, recomendacoes
+e historico de scores para analise de tendencias.
 
 Uso:
     from db import Database
     db = Database()
     db.init()
-    db.upsert_account({...})
-    db.insert_post({...})
-    stats = db.get_stats()
+    run_id = db.create_audit_run()
+    db.insert_skill_snapshot(run_id, {...})
+    db.insert_finding(run_id, {...})
 """
 from __future__ import annotations
 
@@ -20,124 +23,98 @@ from typing import Any, Dict, List, Optional
 from config import DB_PATH
 
 DDL = """
--- Contas Instagram (multi-conta ready)
-CREATE TABLE IF NOT EXISTS accounts (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    ig_user_id        TEXT    UNIQUE NOT NULL,
-    username          TEXT,
-    account_type      TEXT,
-    access_token      TEXT    NOT NULL,
-    token_expires_at  TEXT,
-    facebook_page_id  TEXT,
-    app_id            TEXT,
-    app_secret        TEXT,
-    is_active         INTEGER DEFAULT 1,
-    created_at        TEXT    DEFAULT (datetime('now'))
+-- Execucoes de auditoria
+CREATE TABLE IF NOT EXISTS audit_runs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at      TEXT    NOT NULL,
+    completed_at    TEXT,
+    skills_scanned  INTEGER DEFAULT 0,
+    total_findings  INTEGER DEFAULT 0,
+    overall_score   REAL,
+    report_path     TEXT,
+    status          TEXT    DEFAULT 'running'
 );
 
--- Pipeline de conteúdo: draft → approved → scheduled → container_created → published | failed
-CREATE TABLE IF NOT EXISTS posts (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id        INTEGER REFERENCES accounts(id),
-    media_type        TEXT,
-    media_url         TEXT,
-    local_path        TEXT,
-    caption           TEXT,
-    hashtags          TEXT,
-    template_id       INTEGER REFERENCES templates(id),
-    status            TEXT    DEFAULT 'draft',
-    scheduled_at      TEXT,
-    published_at      TEXT,
-    ig_media_id       TEXT,
-    ig_container_id   TEXT,
-    permalink         TEXT,
-    error_msg         TEXT,
-    created_at        TEXT    DEFAULT (datetime('now'))
+-- Snapshot de cada skill por auditoria
+CREATE TABLE IF NOT EXISTS skill_snapshots (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    audit_run_id    INTEGER REFERENCES audit_runs(id),
+    skill_name      TEXT    NOT NULL,
+    skill_path      TEXT    NOT NULL,
+    version         TEXT,
+    file_count      INTEGER,
+    line_count      INTEGER,
+    overall_score   REAL,
+    code_quality    REAL,
+    security        REAL,
+    performance     REAL,
+    governance      REAL,
+    documentation   REAL,
+    dependencies    REAL,
+    raw_metrics     TEXT,
+    created_at      TEXT    DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS comments (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id        INTEGER REFERENCES accounts(id),
-    ig_comment_id     TEXT    UNIQUE,
-    ig_media_id       TEXT,
-    username          TEXT,
-    text              TEXT,
-    timestamp         TEXT,
-    replied           INTEGER DEFAULT 0,
-    reply_text        TEXT,
-    hidden            INTEGER DEFAULT 0,
-    fetched_at        TEXT    DEFAULT (datetime('now'))
+-- Findings individuais (problemas e recomendacoes)
+CREATE TABLE IF NOT EXISTS findings (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    audit_run_id    INTEGER REFERENCES audit_runs(id),
+    skill_name      TEXT    NOT NULL,
+    dimension       TEXT    NOT NULL,
+    severity        TEXT    NOT NULL,
+    category        TEXT,
+    title           TEXT    NOT NULL,
+    description     TEXT,
+    file_path       TEXT,
+    line_number     INTEGER,
+    recommendation  TEXT,
+    effort          TEXT,
+    impact          TEXT,
+    created_at      TEXT    DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS insights (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id        INTEGER REFERENCES accounts(id),
-    ig_media_id       TEXT,
-    metric_name       TEXT,
-    metric_value      REAL,
-    period            TEXT,
-    fetched_at        TEXT    DEFAULT (datetime('now')),
-    raw_json          TEXT
+-- Recomendacoes de novas skills
+CREATE TABLE IF NOT EXISTS skill_recommendations (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    audit_run_id    INTEGER REFERENCES audit_runs(id),
+    suggested_name  TEXT    NOT NULL,
+    rationale       TEXT,
+    capabilities    TEXT,
+    priority        TEXT,
+    skill_md_draft  TEXT,
+    created_at      TEXT    DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS user_insights (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id        INTEGER REFERENCES accounts(id),
-    metric_name       TEXT,
-    metric_value      REAL,
-    period            TEXT,
-    end_time          TEXT,
-    fetched_at        TEXT    DEFAULT (datetime('now'))
+-- Historico de scores para tendencias
+CREATE TABLE IF NOT EXISTS score_history (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    audit_run_id    INTEGER REFERENCES audit_runs(id),
+    skill_name      TEXT    NOT NULL,
+    dimension       TEXT    NOT NULL,
+    score           REAL,
+    recorded_at     TEXT    DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS templates (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    name              TEXT    UNIQUE NOT NULL,
-    caption_template  TEXT,
-    hashtag_set       TEXT,
-    default_schedule_time TEXT,
-    created_at        TEXT    DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS hashtag_searches (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id        INTEGER REFERENCES accounts(id),
-    hashtag           TEXT,
-    ig_hashtag_id     TEXT,
-    searched_at       TEXT    DEFAULT (datetime('now'))
-);
-
+-- Action log (auto-governanca do sentinel)
 CREATE TABLE IF NOT EXISTS action_log (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id        INTEGER,
-    action            TEXT    NOT NULL,
-    params            TEXT,
-    result            TEXT,
-    confirmed         INTEGER,
-    rate_remaining    TEXT,
-    created_at        TEXT    DEFAULT (datetime('now'))
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    action          TEXT    NOT NULL,
+    params          TEXT,
+    result          TEXT,
+    created_at      TEXT    DEFAULT (datetime('now'))
 );
 
--- Índices
-CREATE INDEX IF NOT EXISTS idx_posts_status       ON posts (status);
-CREATE INDEX IF NOT EXISTS idx_posts_account       ON posts (account_id);
-CREATE INDEX IF NOT EXISTS idx_posts_scheduled     ON posts (scheduled_at);
-CREATE INDEX IF NOT EXISTS idx_comments_media      ON comments (ig_media_id);
-CREATE INDEX IF NOT EXISTS idx_comments_account    ON comments (account_id);
-CREATE INDEX IF NOT EXISTS idx_insights_media      ON insights (ig_media_id);
-CREATE INDEX IF NOT EXISTS idx_insights_account    ON insights (account_id);
-CREATE INDEX IF NOT EXISTS idx_user_insights_acct  ON user_insights (account_id);
-CREATE INDEX IF NOT EXISTS idx_action_log_action   ON action_log (action);
-CREATE INDEX IF NOT EXISTS idx_action_log_time     ON action_log (created_at);
-CREATE INDEX IF NOT EXISTS idx_hashtag_searched    ON hashtag_searches (searched_at);
+-- Indices
+CREATE INDEX IF NOT EXISTS idx_snapshots_run     ON skill_snapshots (audit_run_id);
+CREATE INDEX IF NOT EXISTS idx_snapshots_skill   ON skill_snapshots (skill_name);
+CREATE INDEX IF NOT EXISTS idx_findings_run      ON findings (audit_run_id);
+CREATE INDEX IF NOT EXISTS idx_findings_skill    ON findings (skill_name);
+CREATE INDEX IF NOT EXISTS idx_findings_severity ON findings (severity);
+CREATE INDEX IF NOT EXISTS idx_findings_dim      ON findings (dimension);
+CREATE INDEX IF NOT EXISTS idx_history_skill     ON score_history (skill_name);
+CREATE INDEX IF NOT EXISTS idx_history_time      ON score_history (recorded_at);
+CREATE INDEX IF NOT EXISTS idx_action_log_time   ON action_log (created_at);
 """
-
-
-_POSTS_COLUMNS = frozenset({
-    "account_id", "media_type", "media_url", "local_path", "caption",
-    "hashtags", "template_id", "status", "scheduled_at", "published_at",
-    "ig_media_id", "ig_container_id", "permalink", "error_msg", "created_at",
-})
 
 
 class Database:
@@ -154,314 +131,224 @@ class Database:
         return conn
 
     def init(self) -> None:
-        """Cria tabelas e índices se não existirem."""
+        """Cria tabelas e indices se nao existirem."""
         with self._connect() as conn:
             conn.executescript(DDL)
 
-    # ── Accounts ──────────────────────────────────────────────────────────────
+    # -- Audit Runs ------------------------------------------------------------
 
-    def upsert_account(self, data: Dict[str, Any]) -> int:
-        """Insere ou atualiza conta. Retorna o id da conta."""
-        sql = """
-        INSERT INTO accounts (ig_user_id, username, account_type, access_token,
-                              token_expires_at, facebook_page_id, app_id, app_secret)
-        VALUES (:ig_user_id, :username, :account_type, :access_token,
-                :token_expires_at, :facebook_page_id, :app_id, :app_secret)
-        ON CONFLICT(ig_user_id) DO UPDATE SET
-            username = excluded.username,
-            account_type = excluded.account_type,
-            access_token = excluded.access_token,
-            token_expires_at = excluded.token_expires_at,
-            facebook_page_id = excluded.facebook_page_id,
-            app_id = excluded.app_id,
-            app_secret = excluded.app_secret,
-            is_active = 1
-        """
+    def create_audit_run(self) -> int:
+        """Cria uma nova execucao de auditoria. Retorna o id."""
+        now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
-            conn.execute(sql, data)
-            row = conn.execute(
-                "SELECT id FROM accounts WHERE ig_user_id = ?",
-                [data["ig_user_id"]]
-            ).fetchone()
-            return row["id"]
-
-    def get_active_account(self) -> Optional[Dict[str, Any]]:
-        """Retorna a conta ativa (primeira ativa encontrada)."""
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM accounts WHERE is_active = 1 ORDER BY id LIMIT 1"
-            ).fetchone()
-        return dict(row) if row else None
-
-    def get_account_by_id(self, account_id: int) -> Optional[Dict[str, Any]]:
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM accounts WHERE id = ?", [account_id]
-            ).fetchone()
-        return dict(row) if row else None
-
-    def update_token(self, account_id: int, access_token: str, expires_at: str) -> None:
-        with self._connect() as conn:
-            conn.execute(
-                "UPDATE accounts SET access_token = ?, token_expires_at = ? WHERE id = ?",
-                [access_token, expires_at, account_id],
+            cursor = conn.execute(
+                "INSERT INTO audit_runs (started_at) VALUES (?)", [now]
             )
-
-    # ── Posts (Pipeline) ──────────────────────────────────────────────────────
-
-    def insert_post(self, data: Dict[str, Any]) -> int:
-        """Cria um novo post (draft por padrão). Retorna o id."""
-        keys = [k for k in data.keys() if k != "id" and k in _POSTS_COLUMNS]
-        if not keys:
-            raise ValueError("No valid columns provided for insert_post")
-        placeholders = ", ".join("?" for _ in keys)
-        columns = ", ".join(keys)
-        values = [data[k] for k in keys]
-        sql = f"INSERT INTO posts ({columns}) VALUES ({placeholders})"
-        with self._connect() as conn:
-            cursor = conn.execute(sql, values)
             return cursor.lastrowid
 
-    def update_post_status(self, post_id: int, status: str, **extra) -> None:
-        """Atualiza status de um post e campos adicionais."""
-        sets = ["status = ?"]
-        params: list = [status]
-        for k, v in extra.items():
-            if k not in _POSTS_COLUMNS:
-                raise ValueError(f"Invalid column name for update_post_status: {k}")
-            sets.append(f"{k} = ?")
-            params.append(v)
-        params.append(post_id)
-        sql = f"UPDATE posts SET {', '.join(sets)} WHERE id = ?"
-        with self._connect() as conn:
-            conn.execute(sql, params)
-
-    def get_posts(
-        self,
-        account_id: Optional[int] = None,
-        status: Optional[str] = None,
-        limit: int = 50,
-        offset: int = 0,
-    ) -> List[Dict[str, Any]]:
-        conditions = []
-        params: list = []
-        if account_id:
-            conditions.append("account_id = ?")
-            params.append(account_id)
-        if status:
-            conditions.append("status = ?")
-            params.append(status)
-        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-        sql = f"SELECT * FROM posts {where} ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-        with self._connect() as conn:
-            rows = conn.execute(sql, params).fetchall()
-        return [dict(r) for r in rows]
-
-    def get_posts_for_publishing(self, account_id: int) -> List[Dict[str, Any]]:
-        """Posts aprovados/agendados prontos para publicar."""
+    def complete_audit_run(
+        self, run_id: int, skills_scanned: int, total_findings: int,
+        overall_score: float, report_path: str
+    ) -> None:
+        """Marca uma auditoria como completa."""
         now = datetime.now(timezone.utc).isoformat()
-        sql = """
-        SELECT * FROM posts
-        WHERE account_id = ? AND (
-            status = 'approved'
-            OR (status = 'scheduled' AND scheduled_at <= ?)
-            OR status = 'container_created'
-        )
-        ORDER BY scheduled_at ASC, created_at ASC
-        """
         with self._connect() as conn:
-            rows = conn.execute(sql, [account_id, now]).fetchall()
+            conn.execute(
+                """UPDATE audit_runs SET
+                    completed_at = ?, skills_scanned = ?, total_findings = ?,
+                    overall_score = ?, report_path = ?, status = 'completed'
+                WHERE id = ?""",
+                [now, skills_scanned, total_findings, overall_score, report_path, run_id],
+            )
+
+    def get_audit_runs(self, limit: int = 10) -> List[Dict[str, Any]]:
+        """Retorna ultimas auditorias."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM audit_runs ORDER BY started_at DESC LIMIT ?", [limit]
+            ).fetchall()
         return [dict(r) for r in rows]
 
-    def get_post_by_id(self, post_id: int) -> Optional[Dict[str, Any]]:
+    def get_latest_completed_run(self) -> Optional[Dict[str, Any]]:
+        """Retorna a ultima auditoria completa."""
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM posts WHERE id = ?", [post_id]).fetchone()
+            row = conn.execute(
+                "SELECT * FROM audit_runs WHERE status = 'completed' "
+                "ORDER BY completed_at DESC LIMIT 1"
+            ).fetchone()
         return dict(row) if row else None
 
-    # ── Comments ──────────────────────────────────────────────────────────────
+    # -- Skill Snapshots -------------------------------------------------------
 
-    def upsert_comments(self, comments: List[Dict[str, Any]]) -> int:
-        sql = """
-        INSERT INTO comments (account_id, ig_comment_id, ig_media_id, username, text, timestamp)
-        VALUES (:account_id, :ig_comment_id, :ig_media_id, :username, :text, :timestamp)
-        ON CONFLICT(ig_comment_id) DO UPDATE SET
-            text = excluded.text,
-            timestamp = excluded.timestamp
-        """
+    def insert_skill_snapshot(self, run_id: int, data: Dict[str, Any]) -> int:
+        """Insere snapshot de uma skill. Retorna o id."""
+        data["audit_run_id"] = run_id
+        if "raw_metrics" in data and isinstance(data["raw_metrics"], dict):
+            data["raw_metrics"] = json.dumps(data["raw_metrics"], ensure_ascii=False)
+        keys = list(data.keys())
+        placeholders = ", ".join(f":{k}" for k in keys)
+        columns = ", ".join(keys)
+        sql = f"INSERT INTO skill_snapshots ({columns}) VALUES ({placeholders})"
         with self._connect() as conn:
-            conn.executemany(sql, comments)
-            return len(comments)
+            cursor = conn.execute(sql, data)
+            return cursor.lastrowid
 
-    def get_comments(
-        self,
-        ig_media_id: Optional[str] = None,
-        account_id: Optional[int] = None,
-        unreplied_only: bool = False,
-        limit: int = 50,
+    def get_snapshots_for_run(self, run_id: int) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM skill_snapshots WHERE audit_run_id = ? ORDER BY skill_name",
+                [run_id],
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_latest_snapshot(self, skill_name: str) -> Optional[Dict[str, Any]]:
+        """Retorna o snapshot mais recente de uma skill."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM skill_snapshots WHERE skill_name = ? "
+                "ORDER BY created_at DESC LIMIT 1",
+                [skill_name],
+            ).fetchone()
+        return dict(row) if row else None
+
+    # -- Findings --------------------------------------------------------------
+
+    def insert_finding(self, run_id: int, data: Dict[str, Any]) -> int:
+        """Insere um finding. Retorna o id."""
+        data["audit_run_id"] = run_id
+        keys = list(data.keys())
+        placeholders = ", ".join(f":{k}" for k in keys)
+        columns = ", ".join(keys)
+        sql = f"INSERT INTO findings ({columns}) VALUES ({placeholders})"
+        with self._connect() as conn:
+            cursor = conn.execute(sql, data)
+            return cursor.lastrowid
+
+    def insert_findings_batch(self, run_id: int, findings: List[Dict[str, Any]]) -> int:
+        """Insere multiplos findings de uma vez."""
+        count = 0
+        for f in findings:
+            self.insert_finding(run_id, f)
+            count += 1
+        return count
+
+    def get_findings_for_run(
+        self, run_id: int, skill_name: Optional[str] = None,
+        severity: Optional[str] = None, dimension: Optional[str] = None
     ) -> List[Dict[str, Any]]:
-        conditions = []
-        params: list = []
-        if ig_media_id:
-            conditions.append("ig_media_id = ?")
-            params.append(ig_media_id)
-        if account_id:
-            conditions.append("account_id = ?")
-            params.append(account_id)
-        if unreplied_only:
-            conditions.append("replied = 0")
-        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-        sql = f"SELECT * FROM comments {where} ORDER BY timestamp DESC LIMIT ?"
-        params.append(limit)
+        conditions = ["audit_run_id = ?"]
+        params: list = [run_id]
+        if skill_name:
+            conditions.append("skill_name = ?")
+            params.append(skill_name)
+        if severity:
+            conditions.append("severity = ?")
+            params.append(severity)
+        if dimension:
+            conditions.append("dimension = ?")
+            params.append(dimension)
+        where = " AND ".join(conditions)
+        sql = f"SELECT * FROM findings WHERE {where} ORDER BY severity, dimension"
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
 
-    # ── Insights ──────────────────────────────────────────────────────────────
-
-    def insert_insights(self, records: List[Dict[str, Any]]) -> int:
-        sql = """
-        INSERT INTO insights (account_id, ig_media_id, metric_name, metric_value, period, raw_json)
-        VALUES (:account_id, :ig_media_id, :metric_name, :metric_value, :period, :raw_json)
-        """
+    def count_findings_by_severity(self, run_id: int) -> Dict[str, int]:
+        """Conta findings por severidade."""
         with self._connect() as conn:
-            conn.executemany(sql, records)
-            return len(records)
+            rows = conn.execute(
+                "SELECT severity, COUNT(*) as cnt FROM findings "
+                "WHERE audit_run_id = ? GROUP BY severity",
+                [run_id],
+            ).fetchall()
+        return {r["severity"]: r["cnt"] for r in rows}
 
-    def insert_user_insights(self, records: List[Dict[str, Any]]) -> int:
-        sql = """
-        INSERT INTO user_insights (account_id, metric_name, metric_value, period, end_time)
-        VALUES (:account_id, :metric_name, :metric_value, :period, :end_time)
-        """
+    # -- Skill Recommendations -------------------------------------------------
+
+    def insert_recommendation(self, run_id: int, data: Dict[str, Any]) -> int:
+        data["audit_run_id"] = run_id
+        if "capabilities" in data and isinstance(data["capabilities"], list):
+            data["capabilities"] = json.dumps(data["capabilities"], ensure_ascii=False)
+        keys = list(data.keys())
+        placeholders = ", ".join(f":{k}" for k in keys)
+        columns = ", ".join(keys)
+        sql = f"INSERT INTO skill_recommendations ({columns}) VALUES ({placeholders})"
         with self._connect() as conn:
-            conn.executemany(sql, records)
-            return len(records)
+            cursor = conn.execute(sql, data)
+            return cursor.lastrowid
 
-    # ── Templates ─────────────────────────────────────────────────────────────
-
-    def upsert_template(self, data: Dict[str, Any]) -> int:
-        sql = """
-        INSERT INTO templates (name, caption_template, hashtag_set, default_schedule_time)
-        VALUES (:name, :caption_template, :hashtag_set, :default_schedule_time)
-        ON CONFLICT(name) DO UPDATE SET
-            caption_template = excluded.caption_template,
-            hashtag_set = excluded.hashtag_set,
-            default_schedule_time = excluded.default_schedule_time
-        """
+    def get_recommendations_for_run(self, run_id: int) -> List[Dict[str, Any]]:
         with self._connect() as conn:
-            conn.execute(sql, data)
-            row = conn.execute("SELECT id FROM templates WHERE name = ?", [data["name"]]).fetchone()
-            return row["id"]
-
-    def get_templates(self) -> List[Dict[str, Any]]:
-        with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM templates ORDER BY name").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM skill_recommendations WHERE audit_run_id = ? ORDER BY priority",
+                [run_id],
+            ).fetchall()
         return [dict(r) for r in rows]
 
-    def get_template_by_name(self, name: str) -> Optional[Dict[str, Any]]:
+    # -- Score History ---------------------------------------------------------
+
+    def insert_score_history(self, run_id: int, skill_name: str, dimension: str, score: float) -> None:
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM templates WHERE name = ?", [name]).fetchone()
-        return dict(row) if row else None
+            conn.execute(
+                "INSERT INTO score_history (audit_run_id, skill_name, dimension, score) "
+                "VALUES (?, ?, ?, ?)",
+                [run_id, skill_name, dimension, score],
+            )
 
-    def delete_template(self, name: str) -> bool:
+    def get_score_trend(self, skill_name: str, dimension: str, limit: int = 10) -> List[Dict[str, Any]]:
+        """Retorna historico de scores para uma skill/dimensao."""
         with self._connect() as conn:
-            cursor = conn.execute("DELETE FROM templates WHERE name = ?", [name])
-            return cursor.rowcount > 0
-
-    # ── Hashtag Searches ──────────────────────────────────────────────────────
-
-    def insert_hashtag_search(self, data: Dict[str, Any]) -> None:
-        sql = """
-        INSERT INTO hashtag_searches (account_id, hashtag, ig_hashtag_id)
-        VALUES (:account_id, :hashtag, :ig_hashtag_id)
-        """
-        with self._connect() as conn:
-            conn.execute(sql, data)
-
-    def count_hashtag_searches_last_week(self, account_id: int) -> int:
-        sql = """
-        SELECT COUNT(DISTINCT hashtag) FROM hashtag_searches
-        WHERE account_id = ? AND searched_at >= datetime('now', '-7 days')
-        """
-        with self._connect() as conn:
-            return conn.execute(sql, [account_id]).fetchone()[0]
-
-    # ── Action Log ────────────────────────────────────────────────────────────
-
-    def log_action(self, data: Dict[str, Any]) -> None:
-        sql = """
-        INSERT INTO action_log (account_id, action, params, result, confirmed, rate_remaining)
-        VALUES (:account_id, :action, :params, :result, :confirmed, :rate_remaining)
-        """
-        with self._connect() as conn:
-            conn.execute(sql, data)
-
-    def get_recent_actions(self, limit: int = 20, action: Optional[str] = None) -> List[Dict[str, Any]]:
-        if action:
-            sql = "SELECT * FROM action_log WHERE action = ? ORDER BY created_at DESC LIMIT ?"
-            params = [action, limit]
-        else:
-            sql = "SELECT * FROM action_log ORDER BY created_at DESC LIMIT ?"
-            params = [limit]
-        with self._connect() as conn:
-            rows = conn.execute(sql, params).fetchall()
+            rows = conn.execute(
+                "SELECT * FROM score_history WHERE skill_name = ? AND dimension = ? "
+                "ORDER BY recorded_at DESC LIMIT ?",
+                [skill_name, dimension, limit],
+            ).fetchall()
         return [dict(r) for r in rows]
 
-    # ── Stats ─────────────────────────────────────────────────────────────────
+    # -- Action Log (Auto-Governanca) ------------------------------------------
+
+    def log_action(self, action: str, params: Optional[Dict] = None, result: Optional[Dict] = None) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO action_log (action, params, result) VALUES (?, ?, ?)",
+                [
+                    action,
+                    json.dumps(params, ensure_ascii=False) if params else None,
+                    json.dumps(result, ensure_ascii=False) if result else None,
+                ],
+            )
+
+    def get_recent_actions(self, limit: int = 20) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM action_log ORDER BY created_at DESC LIMIT ?", [limit]
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    # -- Stats -----------------------------------------------------------------
 
     def get_stats(self) -> Dict[str, Any]:
-        """Retorna estatísticas gerais do banco."""
+        """Retorna estatisticas gerais do sentinel."""
         with self._connect() as conn:
-            accounts = conn.execute("SELECT COUNT(*) FROM accounts WHERE is_active = 1").fetchone()[0]
-            posts_total = conn.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
-            posts_published = conn.execute("SELECT COUNT(*) FROM posts WHERE status = 'published'").fetchone()[0]
-            posts_draft = conn.execute("SELECT COUNT(*) FROM posts WHERE status = 'draft'").fetchone()[0]
-            posts_scheduled = conn.execute("SELECT COUNT(*) FROM posts WHERE status = 'scheduled'").fetchone()[0]
-            comments_total = conn.execute("SELECT COUNT(*) FROM comments").fetchone()[0]
-            comments_unreplied = conn.execute("SELECT COUNT(*) FROM comments WHERE replied = 0").fetchone()[0]
-            templates = conn.execute("SELECT COUNT(*) FROM templates").fetchone()[0]
-            actions_today = conn.execute(
-                "SELECT COUNT(*) FROM action_log WHERE created_at >= date('now')"
+            total_runs = conn.execute("SELECT COUNT(*) FROM audit_runs").fetchone()[0]
+            completed = conn.execute(
+                "SELECT COUNT(*) FROM audit_runs WHERE status = 'completed'"
             ).fetchone()[0]
-
+            total_findings = conn.execute("SELECT COUNT(*) FROM findings").fetchone()[0]
+            total_recs = conn.execute("SELECT COUNT(*) FROM skill_recommendations").fetchone()[0]
         return {
-            "accounts_active": accounts,
-            "posts": {
-                "total": posts_total,
-                "published": posts_published,
-                "draft": posts_draft,
-                "scheduled": posts_scheduled,
-            },
-            "comments": {
-                "total": comments_total,
-                "unreplied": comments_unreplied,
-            },
-            "templates": templates,
-            "actions_today": actions_today,
+            "audit_runs": {"total": total_runs, "completed": completed},
+            "total_findings": total_findings,
+            "total_recommendations": total_recs,
         }
 
-    def count_requests_last_hour(self) -> int:
-        """Conta requests na última hora (para rate limiting)."""
-        sql = """
-        SELECT COUNT(*) FROM action_log
-        WHERE created_at >= datetime('now', '-1 hour')
-        """
-        with self._connect() as conn:
-            return conn.execute(sql).fetchone()[0]
 
-    def count_publishes_today(self) -> int:
-        """Conta publicações hoje (para rate limiting)."""
-        sql = """
-        SELECT COUNT(*) FROM action_log
-        WHERE action LIKE 'publish_%' AND created_at >= date('now')
-        """
-        with self._connect() as conn:
-            return conn.execute(sql).fetchone()[0]
-
-
-# ── CLI rápido para verificação ──────────────────────────────────────────────
+# -- CLI rapido para verificacao -----------------------------------------------
 if __name__ == "__main__":
     db = Database()
     db.init()
     stats = db.get_stats()
     print(json.dumps(stats, indent=2, ensure_ascii=False))
+    print("\nUltimas auditorias:")
+    for r in db.get_audit_runs(5):
+        print(f"  [{r['started_at']}] {r['status']} - score: {r['overall_score']}")

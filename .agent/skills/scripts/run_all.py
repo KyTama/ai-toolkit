@@ -1,12 +1,11 @@
 """
-Sync completo: busca perfil, mídia, insights e comentários do Instagram.
+Orquestrador de scraping — coleta dados de todas as 27 Juntas Comerciais do Brasil.
 
 Uso:
-    python scripts/run_all.py                    # Sync completo
-    python scripts/run_all.py --only media       # Só mídia
-    python scripts/run_all.py --only insights    # Só insights
-    python scripts/run_all.py --only comments    # Só comentários
-    python scripts/run_all.py --dry-run          # Mostra o que seria feito
+    python scripts/run_all.py                      # todos os estados
+    python scripts/run_all.py --estado SP RJ MG    # estados específicos
+    python scripts/run_all.py --concurrency 5      # paralelismo (default: 5)
+    python scripts/run_all.py --dry-run            # mostra o que seria coletado
 """
 from __future__ import annotations
 
@@ -17,11 +16,12 @@ import logging
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import List, Optional
 
+# Ajusta PYTHONPATH para imports relativos funcionarem
 sys.path.insert(0, str(Path(__file__).parent))
 
-from api_client import InstagramAPI
-from auth import auto_refresh_if_needed
+from scraper.states import SCRAPERS, get_all_scrapers, get_scraper
 from db import Database
 
 logging.basicConfig(
@@ -31,158 +31,159 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-db = Database()
-db.init()
+LOG_FILE = Path(__file__).parent.parent / "data" / "scraping_log.json"
 
 
-async def sync_profile(api: InstagramAPI) -> dict:
-    """Sync perfil."""
-    logger.info("Buscando perfil...")
-    profile = await api.get_user_profile()
-    logger.info("Perfil: @%s (%s)", profile.get("username"), profile.get("account_type"))
-    return {"status": "ok", "username": profile.get("username")}
+async def scrape_state(estado: str, semaphore: asyncio.Semaphore) -> dict:
+    """Scrapa um estado e retorna resultado com metadados."""
+    async with semaphore:
+        scraper = get_scraper(estado)
+        if not scraper:
+            return {
+                "estado": estado,
+                "status": "SCRAPER_NAO_ENCONTRADO",
+                "count": 0,
+                "records": [],
+                "error": None,
+                "scraped_at": datetime.now(timezone.utc).isoformat(),
+            }
 
-
-async def sync_media(api: InstagramAPI, limit: int = 50) -> dict:
-    """Sync mídia recente."""
-    logger.info("Buscando %d mídias recentes...", limit)
-    result = await api.get_user_media(limit=limit)
-    media_list = result.get("data", [])
-
-    # Salvar como posts publicados
-    count = 0
-    for m in media_list:
-        existing = db.get_posts(account_id=api.account_id, limit=1000)
-        existing_ig_ids = {p["ig_media_id"] for p in existing if p.get("ig_media_id")}
-
-        if m["id"] not in existing_ig_ids:
-            db.insert_post({
-                "account_id": api.account_id,
-                "media_type": m.get("media_type", "IMAGE"),
-                "media_url": m.get("media_url", ""),
-                "caption": m.get("caption", ""),
-                "status": "published",
-                "published_at": m.get("timestamp", ""),
-                "ig_media_id": m["id"],
-                "permalink": m.get("permalink", ""),
-            })
-            count += 1
-
-    logger.info("Mídia: %d encontradas, %d novas salvas", len(media_list), count)
-    return {"status": "ok", "found": len(media_list), "new": count}
-
-
-async def sync_insights(api: InstagramAPI, limit: int = 20) -> dict:
-    """Sync insights dos posts recentes."""
-    logger.info("Buscando insights de %d posts...", limit)
-    media_result = await api.get_user_media(limit=limit)
-    media_list = media_result.get("data", [])
-
-    success = 0
-    errors = 0
-    for m in media_list:
         try:
-            metrics = ["impressions", "reach", "engagement", "saved"]
-            if m.get("media_type") == "VIDEO":
-                metrics.append("video_views")
-            insights = await api.get_media_insights(m["id"], metrics=metrics)
-
-            raw = json.dumps(insights, ensure_ascii=False)
-            for item in insights.get("data", []):
-                values = item.get("values", [{}])
-                value = values[0].get("value", 0) if values else 0
-                db.insert_insights([{
-                    "account_id": api.account_id,
-                    "ig_media_id": m["id"],
-                    "metric_name": item.get("name", ""),
-                    "metric_value": float(value) if isinstance(value, (int, float)) else 0,
-                    "period": item.get("period", ""),
-                    "raw_json": raw,
-                }])
-            success += 1
-        except Exception as e:
-            errors += 1
-            logger.warning("Insights para %s: %s", m["id"], e)
-
-    logger.info("Insights: %d OK, %d erros", success, errors)
-    return {"status": "ok", "success": success, "errors": errors}
+            records = await scraper.scrape()
+            return {
+                "estado": estado,
+                "junta": scraper.junta,
+                "url": scraper.url,
+                "status": "OK" if records else "VAZIO",
+                "count": len(records),
+                "records": [r.to_dict() for r in records],
+                "error": None,
+                "scraped_at": datetime.now(timezone.utc).isoformat(),
+            }
+        except Exception as exc:
+            logger.exception("[%s] Erro no scraping: %s", estado, exc)
+            return {
+                "estado": estado,
+                "status": "ERRO",
+                "count": 0,
+                "records": [],
+                "error": str(exc),
+                "scraped_at": datetime.now(timezone.utc).isoformat(),
+            }
 
 
-async def sync_comments(api: InstagramAPI, limit: int = 10) -> dict:
-    """Sync comentários dos posts recentes."""
-    logger.info("Buscando comentários dos últimos %d posts...", limit)
-    media_result = await api.get_user_media(limit=limit)
-    media_list = media_result.get("data", [])
-
-    total_comments = 0
-    for m in media_list:
-        try:
-            comments_result = await api.get_comments(m["id"], limit=50)
-            comments = comments_result.get("data", [])
-
-            for c in comments:
-                db.upsert_comments([{
-                    "account_id": api.account_id,
-                    "ig_comment_id": c["id"],
-                    "ig_media_id": m["id"],
-                    "username": c.get("username", ""),
-                    "text": c.get("text", ""),
-                    "timestamp": c.get("timestamp", ""),
-                }])
-            total_comments += len(comments)
-        except Exception as e:
-            logger.warning("Comentários para %s: %s", m["id"], e)
-
-    logger.info("Comentários: %d salvos", total_comments)
-    return {"status": "ok", "total": total_comments}
-
-
-async def run(only: list = None, dry_run: bool = False, limit: int = 50) -> None:
-    tasks = only or ["profile", "media", "insights", "comments"]
+async def run(estados: Optional[List[str]], concurrency: int, dry_run: bool) -> None:
+    estados_alvo = [e.upper() for e in estados] if estados else list(SCRAPERS.keys())
 
     if dry_run:
-        print(f"\n[DRY-RUN] Sync que seria executado: {', '.join(tasks)}")
+        print(f"\n[DRY-RUN] Estados que seriam coletados ({len(estados_alvo)}):")
+        for uf in estados_alvo:
+            s = get_scraper(uf)
+            if s:
+                print(f"  {uf}: {s.junta} -> {s.url}")
+            else:
+                print(f"  {uf}: scraper nao encontrado")
         return
 
-    await auto_refresh_if_needed()
-    api = InstagramAPI()
+    logger.info("Iniciando coleta de %d estados (concurrency=%d)", len(estados_alvo), concurrency)
 
-    logger.info("Iniciando sync: %s", ", ".join(tasks))
-    results = {}
+    semaphore = asyncio.Semaphore(concurrency)
+    tasks = [scrape_state(uf, semaphore) for uf in estados_alvo]
+    results = await asyncio.gather(*tasks)
 
-    try:
-        if "profile" in tasks:
-            results["profile"] = await sync_profile(api)
-        if "media" in tasks:
-            results["media"] = await sync_media(api, limit=limit)
-        if "insights" in tasks:
-            results["insights"] = await sync_insights(api, limit=min(limit, 20))
-        if "comments" in tasks:
-            results["comments"] = await sync_comments(api, limit=min(limit, 10))
-    finally:
-        await api.close()
+    # Persistir no banco
+    db = Database()
+    db.init()
 
-    # Resumo
+    total_coletados = 0
+    total_salvos = 0
+    log_entries = []
+
+    for res in results:
+        estado = res["estado"]
+        status = res["status"]
+        count = res["count"]
+        total_coletados += count
+
+        if res["records"]:
+            saved = db.upsert_many(res["records"])
+            total_salvos += saved
+            logger.info("[%s] %d leiloeiros coletados, %d salvos", estado, count, saved)
+        else:
+            if status == "OK":
+                status = "VAZIO"
+            logger.warning("[%s] STATUS=%s error=%s", estado, status, res.get("error"))
+
+        log_entries.append({
+            "estado": estado,
+            "junta": res.get("junta", "?"),
+            "url": res.get("url", "?"),
+            "status": status,
+            "count": count,
+            "error": res.get("error"),
+            "scraped_at": res["scraped_at"],
+        })
+
+    # Salvar log
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOG_FILE, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "run_at": datetime.now(timezone.utc).isoformat(),
+                "total_estados": len(estados_alvo),
+                "total_coletados": total_coletados,
+                "total_salvos": total_salvos,
+                "estados": log_entries,
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    # Resumo final
     print("\n" + "=" * 60)
-    print("SYNC COMPLETO")
+    print(f"RESUMO DA COLETA")
     print("=" * 60)
-    for task, result in results.items():
-        print(f"  {task}: {json.dumps(result, ensure_ascii=False)}")
+    ok = [e for e in log_entries if e["status"] == "OK"]
+    vazios = [e for e in log_entries if e["status"] == "VAZIO"]
+    erros = [e for e in log_entries if e["status"] not in ("OK", "VAZIO")]
+
+    print(f"  OK:     {len(ok)} estados | {total_coletados} leiloeiros coletados")
+    print(f"  VAZIO:  {len(vazios)} estados | {[e['estado'] for e in vazios]}")
+    print(f"  ERRO:   {len(erros)} estados | {[e['estado'] for e in erros]}")
+    print(f"  TOTAL SALVO NO BANCO: {total_salvos}")
+    print(f"  LOG: {LOG_FILE}")
     print("=" * 60)
 
+    # Estatísticas do banco
     stats = db.get_stats()
-    print(f"\nBanco: {json.dumps(stats, indent=2, ensure_ascii=False)}")
+    if stats:
+        print("\nESTATÍSTICAS POR ESTADO:")
+        print(f"{'UF':<5} {'Junta':<12} {'Total':>6} {'Ativos':>7}")
+        print("-" * 35)
+        for s in stats:
+            print(f"{s['estado']:<5} {s['junta']:<12} {s['total']:>6} {s['ativos']:>7}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Sync completo do Instagram")
-    parser.add_argument("--only", nargs="+", choices=["profile", "media", "insights", "comments"],
-                        help="Executar apenas tarefas específicas")
-    parser.add_argument("--limit", type=int, default=50, help="Limite de mídia a buscar")
-    parser.add_argument("--dry-run", action="store_true", help="Mostra o que seria feito")
+    parser = argparse.ArgumentParser(
+        description="Coleta dados de leiloeiros de todas as Juntas Comerciais do Brasil"
+    )
+    parser.add_argument(
+        "--estado", nargs="*", metavar="UF",
+        help="Estados específicos (ex: SP RJ MG). Padrão: todos os 27."
+    )
+    parser.add_argument(
+        "--concurrency", type=int, default=5,
+        help="Número de scrapers em paralelo (default: 5)"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="Mostra o que seria coletado sem executar"
+    )
     args = parser.parse_args()
 
-    asyncio.run(run(only=args.only, dry_run=args.dry_run, limit=args.limit))
+    asyncio.run(run(args.estado, args.concurrency, args.dry_run))
 
 
 if __name__ == "__main__":

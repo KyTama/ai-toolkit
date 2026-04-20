@@ -11,41 +11,44 @@ Workflow functions must be deterministic: given the same inputs and step return 
 
 **Incorrect (non-deterministic workflow):**
 
-```go
-func exampleWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	// Random value in workflow breaks recovery!
-	// On replay, rand.Intn returns a different value,
-	// so the workflow may take a different branch.
-	if rand.Intn(2) == 0 {
-		return stepOne(ctx)
-	}
-	return stepTwo(ctx)
+```typescript
+async function exampleWorkflowFn() {
+  // Random value in workflow breaks recovery!
+  // On replay, Math.random() returns a different value,
+  // so the workflow may take a different branch.
+  const choice = Math.random() > 0.5 ? 1 : 0;
+  if (choice === 0) {
+    await stepOne();
+  } else {
+    await stepTwo();
+  }
 }
+const exampleWorkflow = DBOS.registerWorkflow(exampleWorkflowFn);
 ```
 
 **Correct (non-determinism in step):**
 
-```go
-func exampleWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	// Step result is checkpointed - replay uses the saved value
-	choice, err := dbos.RunAsStep(ctx, func(ctx context.Context) (int, error) {
-		return rand.Intn(2), nil
-	}, dbos.WithStepName("generateChoice"))
-	if err != nil {
-		return "", err
-	}
-	if choice == 0 {
-		return stepOne(ctx)
-	}
-	return stepTwo(ctx)
+```typescript
+async function exampleWorkflowFn() {
+  // Step result is checkpointed - replay uses the saved value
+  const choice = await DBOS.runStep(
+    () => Promise.resolve(Math.random() > 0.5 ? 1 : 0),
+    { name: "generateChoice" }
+  );
+  if (choice === 0) {
+    await stepOne();
+  } else {
+    await stepTwo();
+  }
 }
+const exampleWorkflow = DBOS.registerWorkflow(exampleWorkflowFn);
 ```
 
 Non-deterministic operations that must be in steps:
-- Random number generation
-- Getting current time (`time.Now()`)
-- Accessing external APIs (`http.Get`, etc.)
+- Random number generation (use `DBOS.randomUUID()` for UUIDs)
+- Getting current time (use `DBOS.now()` for timestamps)
+- Accessing external APIs
 - Reading files
-- Database queries
+- Database queries (use transactions or steps)
 
-Reference: [Workflow Determinism](https://docs.dbos.dev/golang/tutorials/workflow-tutorial#determinism)
+Reference: [Workflow Determinism](https://docs.dbos.dev/typescript/tutorials/workflow-tutorial#determinism)

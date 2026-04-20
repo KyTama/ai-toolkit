@@ -1,307 +1,603 @@
-# Webhook Setup - Telegram Bot
+# Configuracao de Webhooks - WhatsApp Cloud API
 
-## Table of Contents
-1. [Conceitos](#conceitos)
-2. [Express.js (Node.js)](#expressjs)
-3. [Flask (Python)](#flask)
-4. [FastAPI (Python)](#fastapi)
-5. [ngrok (desenvolvimento)](#ngrok)
-6. [Deploy em producao](#deploy)
-7. [Seguranca](#seguranca)
-8. [Troubleshooting](#troubleshooting)
+> Guia completo para configurar, validar e proteger webhooks da WhatsApp Cloud API.
 
 ---
 
-## Conceitos
+## 1. Visao Geral
 
-Webhooks sao a forma recomendada para producao. O Telegram envia updates via HTTP POST para sua URL HTTPS.
+Webhooks sao callbacks HTTP que a Meta envia para o seu servidor sempre que um evento
+ocorre na sua conta do WhatsApp Business. Sem webhooks, voce nao recebe mensagens,
+confirmacoes de entrega nem atualizacoes de status em tempo real.
 
-**Requisitos:**
-- URL HTTPS valida (certificado SSL)
-- Portas suportadas: 443, 80, 88, 8443
-- Responder com HTTP 200 em ate 60 segundos
-- Se nao responder, Telegram retenta com backoff exponencial
+**Requisitos obrigatorios:**
 
-**Registrar webhook:**
-```
-POST https://api.telegram.org/bot<TOKEN>/setWebhook
-{
-  "url": "https://seu-dominio.com/webhook/<TOKEN>",
-  "allowed_updates": ["message", "callback_query", "inline_query"],
-  "max_connections": 40,
-  "secret_token": "seu_token_secreto_256chars_max"
-}
-```
+| Requisito | Detalhe |
+|-----------|---------|
+| Protocolo | HTTPS com certificado SSL valido (nao aceita auto-assinado) |
+| Resposta | HTTP 200 OK em ate **5 segundos** |
+| Disponibilidade | Endpoint deve estar acessivel publicamente na internet |
+| Idempotencia | A Meta pode reenviar o mesmo evento; trate duplicatas |
 
-**Verificar webhook:**
-```
-GET https://api.telegram.org/bot<TOKEN>/getWebhookInfo
-```
-
-**Remover webhook:**
-```
-POST https://api.telegram.org/bot<TOKEN>/deleteWebhook
-{"drop_pending_updates": true}
-```
+Se o seu servidor nao responder 200 dentro de 5 segundos, a Meta reenvia o evento
+com backoff exponencial por ate 7 dias. Apos esse periodo, o webhook e desativado
+automaticamente.
 
 ---
 
-## Express.js
+## 2. Configuracao no Meta Developers
 
-```typescript
-import express from 'express';
-import TelegramBot from 'node-telegram-bot-api';
+### Passo a passo
 
-const app = express();
-const TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
-const WEBHOOK_URL = process.env.WEBHOOK_URL!; // https://seu-dominio.com
-const SECRET_TOKEN = process.env.WEBHOOK_SECRET || 'meu-secret-seguro';
+1. Acesse [developers.facebook.com](https://developers.facebook.com)
+2. Selecione seu App
+3. No menu lateral: **WhatsApp > Configuration**
+4. Na secao **Webhook**, clique em **Edit**
 
-// Bot sem polling (webhook mode)
-const bot = new TelegramBot(TOKEN);
+### Campos obrigatorios
 
-app.use(express.json());
+| Campo | Descricao |
+|-------|-----------|
+| **Callback URL** | URL HTTPS do seu servidor (ex: `https://api.seudominio.com/webhook`) |
+| **Verify Token** | String secreta que voce define (ex: `meu_token_secreto_2024`) |
 
-// Validar secret token
-app.post(`/webhook/${TOKEN}`, (req, res) => {
-  const secretHeader = req.headers['x-telegram-bot-api-secret-token'];
-  if (secretHeader !== SECRET_TOKEN) {
-    return res.sendStatus(403);
+### Campos para inscrever (Webhook Fields)
+
+Marque pelo menos:
+
+- **messages** - Mensagens recebidas, status de entrega, leitura
+
+Campos opcionais uteis:
+
+- **message_template_status_update** - Aprovacao/rejeicao de templates
+- **account_update** - Alteracoes na conta Business
+
+> **IMPORTANTE:** O Verify Token NAO e o mesmo que o Access Token da API.
+> Escolha um valor forte e unico, e armazene-o como variavel de ambiente.
+
+---
+
+## 3. Verificacao de Webhook (GET)
+
+Quando voce salva a configuracao no painel da Meta, ela envia um GET request para
+validar que o endpoint pertence a voce. Esse fluxo e chamado de **challenge-response**.
+
+### Fluxo de verificacao
+
+```
+Meta                            Seu Servidor
+  |                                  |
+  |  GET /webhook?                   |
+  |    hub.mode=subscribe            |
+  |    hub.verify_token=SEU_TOKEN    |
+  |    hub.challenge=RANDOM_STRING   |
+  |  ---------------------------->>  |
+  |                                  |  1. Verifica hub.verify_token
+  |                                  |  2. Se valido, retorna hub.challenge
+  |  <<----------------------------  |
+  |  HTTP 200 + challenge como body  |
+```
+
+### Node.js / Express
+
+```javascript
+// GET /webhook - Verification endpoint
+app.get('/webhook', (req, res) => {
+  const VERIFY_TOKEN = process.env.WEBHOOK_VERIFY_TOKEN;
+
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+
+  if (mode === 'subscribe' && token === VERIFY_TOKEN) {
+    console.log('Webhook verified successfully');
+    return res.status(200).send(challenge);
   }
 
-  bot.processUpdate(req.body);
-  res.sendStatus(200);
+  console.error('Webhook verification failed: invalid token');
+  return res.sendStatus(403);
 });
+```
 
-// Health check
-app.get('/health', (req, res) => res.json({ status: 'ok' }));
+### Python / Flask
 
-// Registrar webhook na inicializacao
-async function start() {
-  await bot.setWebHook(`${WEBHOOK_URL}/webhook/${TOKEN}`, {
-    max_connections: 40,
-    allowed_updates: ['message', 'callback_query'],
-    secret_token: SECRET_TOKEN,
-  });
+```python
+# GET /webhook - Verification endpoint
+@app.route('/webhook', methods=['GET'])
+def verify_webhook():
+    verify_token = os.environ.get('WEBHOOK_VERIFY_TOKEN')
 
-  const info = await bot.getWebHookInfo();
-  console.log('Webhook info:', info);
+    mode = request.args.get('hub.mode')
+    token = request.args.get('hub.verify_token')
+    challenge = request.args.get('hub.challenge')
 
-  app.listen(3000, () => console.log('Server rodando na porta 3000'));
+    if mode == 'subscribe' and token == verify_token:
+        print('Webhook verified successfully')
+        return challenge, 200
+
+    print('Webhook verification failed: invalid token')
+    return 'Forbidden', 403
+```
+
+### Erros comuns na verificacao
+
+| Erro | Causa | Solucao |
+|------|-------|---------|
+| 403 Forbidden | Verify token nao confere | Verifique a variavel de ambiente |
+| Webhook nao valida | Challenge retornado como JSON | Retorne como **plain text**, nao JSON |
+| Timeout | Servidor demorou mais de 5s | Verifique latencia e middleware |
+| SSL Error | Certificado invalido ou expirado | Use Let's Encrypt ou certificado valido |
+
+> **Erro classico:** Retornar `res.json({ challenge })` em vez de `res.send(challenge)`.
+> A Meta espera o challenge como texto puro no body da resposta.
+
+---
+
+## 4. Recebimento de Mensagens (POST)
+
+Apos a verificacao, a Meta envia eventos via POST. Cada payload segue a mesma
+estrutura base, mas o conteudo varia conforme o tipo de evento.
+
+### Node.js / Express - Handler completo
+
+```javascript
+// POST /webhook - Receive events
+app.post('/webhook', (req, res) => {
+  // SEMPRE responda 200 imediatamente
+  res.sendStatus(200);
+
+  const body = req.body;
+
+  if (!body.object || !body.entry) return;
+
+  for (const entry of body.entry) {
+    for (const change of entry.changes) {
+      if (change.field !== 'messages') continue;
+
+      const value = change.value;
+      const metadata = value.metadata;
+      const phoneNumberId = metadata.phone_number_id;
+
+      // Status updates (sent, delivered, read, failed)
+      if (value.statuses) {
+        for (const status of value.statuses) {
+          handleStatusUpdate(status);
+        }
+      }
+
+      // Incoming messages
+      if (value.messages) {
+        for (const message of value.messages) {
+          const from = message.from;
+          const timestamp = message.timestamp;
+
+          switch (message.type) {
+            case 'text':
+              handleTextMessage(from, message.text.body, phoneNumberId);
+              break;
+            case 'image':
+            case 'video':
+            case 'audio':
+            case 'document':
+              handleMediaMessage(from, message.type, message[message.type]);
+              break;
+            case 'interactive':
+              handleInteractiveResponse(from, message.interactive);
+              break;
+            case 'button':
+              handleButtonResponse(from, message.button);
+              break;
+            case 'location':
+              handleLocationMessage(from, message.location);
+              break;
+            default:
+              console.log(`Unhandled message type: ${message.type}`);
+          }
+        }
+      }
+    }
+  }
+});
+```
+
+### Python / Flask - Handler completo
+
+```python
+# POST /webhook - Receive events
+@app.route('/webhook', methods=['POST'])
+def receive_webhook():
+    body = request.get_json()
+
+    if not body or 'entry' not in body:
+        return 'OK', 200
+
+    for entry in body.get('entry', []):
+        for change in entry.get('changes', []):
+            if change.get('field') != 'messages':
+                continue
+
+            value = change.get('value', {})
+            metadata = value.get('metadata', {})
+            phone_number_id = metadata.get('phone_number_id')
+
+            # Status updates
+            for status in value.get('statuses', []):
+                handle_status_update(status)
+
+            # Incoming messages
+            for message in value.get('messages', []):
+                sender = message['from']
+                msg_type = message['type']
+
+                if msg_type == 'text':
+                    handle_text_message(sender, message['text']['body'], phone_number_id)
+                elif msg_type in ('image', 'video', 'audio', 'document'):
+                    handle_media_message(sender, msg_type, message[msg_type])
+                elif msg_type == 'interactive':
+                    handle_interactive_response(sender, message['interactive'])
+                elif msg_type == 'button':
+                    handle_button_response(sender, message['button'])
+                elif msg_type == 'location':
+                    handle_location_message(sender, message['location'])
+
+    return 'OK', 200
+```
+
+### Exemplos de payload por tipo de evento
+
+**Mensagem de texto recebida:**
+```json
+{
+  "messages": [{
+    "from": "5511999887766",
+    "id": "wamid.HBgNNTUxMTk5OTg...",
+    "timestamp": "1677000000",
+    "type": "text",
+    "text": { "body": "Ola, preciso de ajuda" }
+  }]
+}
+```
+
+**Resposta de botao interativo (list/button reply):**
+```json
+{
+  "messages": [{
+    "from": "5511999887766",
+    "type": "interactive",
+    "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+        "id": "btn_confirm",
+        "title": "Confirmar pedido"
+      }
+    }
+  }]
+}
+```
+
+**Atualizacao de status (entrega):**
+```json
+{
+  "statuses": [{
+    "id": "wamid.HBgNNTUxMTk5OTg...",
+    "status": "delivered",
+    "timestamp": "1677000030",
+    "recipient_id": "5511999887766"
+  }]
+}
+```
+
+---
+
+## 5. Seguranca HMAC-SHA256 (CRITICO)
+
+### Por que e essencial
+
+Sem validacao de assinatura, qualquer pessoa que descubra a URL do seu webhook pode
+enviar payloads falsos. Isso permite:
+
+- **Spoofing de mensagens** - Simular que um cliente enviou algo que nunca enviou
+- **Execucao de comandos** - Se o webhook dispara acoes (pagamentos, envios), atacantes controlam
+- **Exfiltracao de dados** - Payloads maliciosos podem explorar falhas de parsing
+
+> **Incidente real documentado:** Uma empresa de e-commerce sofreu prejuizo de US$ 847 mil
+> apos atacantes enviarem payloads falsos de "confirmacao de pagamento" para o webhook
+> que nao validava assinatura, disparando envios de mercadoria sem pagamento real.
+
+### Como funciona
+
+A cada request POST, a Meta inclui o header `X-Hub-Signature-256` contendo:
+
+```
+sha256=<hmac-sha256-hex-digest>
+```
+
+O HMAC e calculado usando o **App Secret** como chave e o **raw body** como mensagem.
+
+### Passo a passo da validacao
+
+```
+1. Capture o raw body ANTES do JSON parsing
+2. Extraia o header X-Hub-Signature-256
+3. Compute HMAC-SHA256(app_secret, raw_body)
+4. Compare usando funcao constant-time (previne timing attack)
+5. Se nao bater, rejeite com 401
+```
+
+### Node.js / Express - Middleware de validacao
+
+```javascript
+const crypto = require('crypto');
+
+function validateWebhookSignature(req, res, next) {
+  const APP_SECRET = process.env.META_APP_SECRET;
+
+  // CRITICO: raw body deve ser capturado ANTES do json parser
+  // Configure o Express assim:
+  // app.use(express.json({
+  //   verify: (req, _res, buf) => { req.rawBody = buf; }
+  // }));
+
+  const signature = req.headers['x-hub-signature-256'];
+
+  if (!signature) {
+    console.error('Missing X-Hub-Signature-256 header');
+    return res.sendStatus(401);
+  }
+
+  const expectedSignature = 'sha256=' + crypto
+    .createHmac('sha256', APP_SECRET)
+    .update(req.rawBody)
+    .digest('hex');
+
+  const signatureBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expectedSignature);
+
+  if (signatureBuffer.length !== expectedBuffer.length ||
+      !crypto.timingSafeEqual(signatureBuffer, expectedBuffer)) {
+    console.error('Invalid webhook signature');
+    return res.sendStatus(401);
+  }
+
+  next();
 }
 
-// Handlers
-bot.onText(/\/start/, (msg) => {
-  bot.sendMessage(msg.chat.id, 'Bot ativo via webhook!');
-});
-
-start();
+// Uso:
+// app.post('/webhook', validateWebhookSignature, webhookHandler);
 ```
 
----
-
-## Flask
+### Python / Flask - Decorator de validacao
 
 ```python
-import os
-from flask import Flask, request, jsonify
-from telegram import Update, Bot
-from telegram.ext import Application, CommandHandler, MessageHandler, filters
+import hmac
+import hashlib
+from functools import wraps
 
-TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
-WEBHOOK_URL = os.getenv('WEBHOOK_URL')
-SECRET_TOKEN = os.getenv('WEBHOOK_SECRET', 'meu-secret-seguro')
+def validate_webhook_signature(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        app_secret = os.environ.get('META_APP_SECRET')
 
-flask_app = Flask(__name__)
+        # CRITICO: raw body ANTES do JSON parsing
+        raw_body = request.get_data()
 
-# Criar application do telegram
-application = Application.builder().token(TOKEN).build()
+        signature = request.headers.get('X-Hub-Signature-256', '')
 
-async def start(update: Update, context):
-    await update.message.reply_text('Bot ativo via webhook!')
+        if not signature:
+            print('Missing X-Hub-Signature-256 header')
+            return 'Unauthorized', 401
 
-application.add_handler(CommandHandler('start', start))
+        expected = 'sha256=' + hmac.new(
+            app_secret.encode('utf-8'),
+            raw_body,
+            hashlib.sha256
+        ).hexdigest()
 
-@flask_app.route(f'/webhook/{TOKEN}', methods=['POST'])
-async def webhook():
-    # Validar secret token
-    secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token')
-    if secret != SECRET_TOKEN:
-        return 'Forbidden', 403
+        if not hmac.compare_digest(signature, expected):
+            print('Invalid webhook signature')
+            return 'Unauthorized', 401
 
-    update = Update.de_json(request.get_json(), application.bot)
-    await application.process_update(update)
-    return 'OK', 200
+        return f(*args, **kwargs)
+    return decorated
 
-@flask_app.route('/health')
-def health():
-    return jsonify(status='ok')
-
-# Registrar webhook
-import requests
-requests.post(
-    f'https://api.telegram.org/bot{TOKEN}/setWebhook',
-    json={
-        'url': f'{WEBHOOK_URL}/webhook/{TOKEN}',
-        'allowed_updates': ['message', 'callback_query'],
-        'secret_token': SECRET_TOKEN,
-        'max_connections': 40
-    }
-)
+# Uso:
+# @app.route('/webhook', methods=['POST'])
+# @validate_webhook_signature
+# def receive_webhook():
+#     ...
 ```
+
+### Erro classico: usar body parseado
+
+```javascript
+// ERRADO - body ja foi parseado para JSON, altera o conteudo
+const hmac = crypto.createHmac('sha256', secret)
+  .update(JSON.stringify(req.body))  // NAO FACA ISSO
+  .digest('hex');
+
+// CORRETO - usar o raw body original
+const hmac = crypto.createHmac('sha256', secret)
+  .update(req.rawBody)  // Buffer original do request
+  .digest('hex');
+```
+
+> **Por que falha:** `JSON.stringify(JSON.parse(raw))` pode produzir output diferente
+> do raw original (espacamento, ordem de chaves, encoding de caracteres Unicode).
+> A assinatura da Meta foi calculada sobre o raw body exato.
 
 ---
 
-## FastAPI
+## 6. Desenvolvimento Local
 
-```python
-import os
-from fastapi import FastAPI, Request, HTTPException
-from telegram import Update
-from telegram.ext import Application, CommandHandler, MessageHandler, filters
+Para testar webhooks localmente, voce precisa expor seu servidor local para a internet.
+A ferramenta mais usada para isso e o **ngrok**.
 
-TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
-WEBHOOK_URL = os.getenv('WEBHOOK_URL')
-SECRET_TOKEN = os.getenv('WEBHOOK_SECRET', 'meu-secret-seguro')
-
-app = FastAPI()
-application = Application.builder().token(TOKEN).build()
-
-async def start(update: Update, context):
-    await update.message.reply_text('Bot ativo via FastAPI webhook!')
-
-application.add_handler(CommandHandler('start', start))
-
-@app.on_event("startup")
-async def on_startup():
-    await application.initialize()
-    await application.bot.set_webhook(
-        url=f'{WEBHOOK_URL}/webhook/{TOKEN}',
-        allowed_updates=['message', 'callback_query'],
-        secret_token=SECRET_TOKEN
-    )
-
-@app.on_event("shutdown")
-async def on_shutdown():
-    await application.shutdown()
-
-@app.post(f'/webhook/{TOKEN}')
-async def webhook(request: Request):
-    secret = request.headers.get('x-telegram-bot-api-secret-token')
-    if secret != SECRET_TOKEN:
-        raise HTTPException(status_code=403, detail='Forbidden')
-
-    data = await request.json()
-    update = Update.de_json(data, application.bot)
-    await application.process_update(update)
-    return {'status': 'ok'}
-
-@app.get('/health')
-def health():
-    return {'status': 'ok'}
-```
-
----
-
-## ngrok (desenvolvimento)
-
-Para desenvolvimento local, use ngrok para expor sua porta local via HTTPS:
+### Instalacao e uso do ngrok
 
 ```bash
-# Instalar ngrok: https://ngrok.com/download
+# Instalar (macOS)
+brew install ngrok
+
+# Instalar (Windows via Chocolatey)
+choco install ngrok
+
+# Instalar (Linux)
+snap install ngrok
+
+# Autenticar (necessario uma vez)
+ngrok config add-authtoken SEU_AUTH_TOKEN
+
+# Expor porta local 3000
 ngrok http 3000
 ```
 
-ngrok fornece URL tipo `https://abc123.ngrok-free.app`. Use essa URL para registrar o webhook.
+### Saida do ngrok
 
-```bash
-curl -X POST "https://api.telegram.org/bot$TOKEN/setWebhook" \
-  -H "Content-Type: application/json" \
-  -d "{\"url\": \"https://abc123.ngrok-free.app/webhook/$TOKEN\"}"
+```
+Session Status   online
+Forwarding       https://a1b2c3d4.ngrok-free.app -> http://localhost:3000
 ```
 
-**Alternativa gratuita:** localtunnel
+### Configurar no Meta Developers
+
+1. Copie a URL HTTPS do ngrok (ex: `https://a1b2c3d4.ngrok-free.app`)
+2. No painel da Meta, atualize o Callback URL para: `https://a1b2c3d4.ngrok-free.app/webhook`
+3. Salve e valide
+
+> **ATENCAO:** A URL do ngrok muda a cada reinicio (no plano gratuito).
+> Voce precisara atualizar no painel da Meta toda vez que reiniciar o ngrok.
+
+### Debugging de payloads
+
 ```bash
-npx localtunnel --port 3000
+# O painel web do ngrok mostra todos os requests
+# Acesse: http://127.0.0.1:4040
+
+# Alternativa: log detalhado no servidor
+app.post('/webhook', (req, res) => {
+  console.log('Headers:', JSON.stringify(req.headers, null, 2));
+  console.log('Body:', JSON.stringify(req.body, null, 2));
+  res.sendStatus(200);
+});
 ```
+
+### Dicas para desenvolvimento local
+
+- Use `ngrok http 3000 --log=stdout` para ver logs no terminal
+- O Inspector web (`http://127.0.0.1:4040`) permite **replay** de requests
+- Adicione um endpoint `/health` para verificar rapidamente se o servidor esta no ar
+- Considere usar **localtunnel** como alternativa gratuita ao ngrok
 
 ---
 
-## Deploy em Producao
+## 7. Deploy em Producao
 
-### Railway
-```bash
-# railway.json
-{
-  "build": { "builder": "nixpacks" },
-  "deploy": { "startCommand": "npm start" }
-}
-```
+### Requisitos de certificado HTTPS
 
-### Render
-```yaml
-# render.yaml
-services:
-  - type: web
-    name: telegram-bot
-    env: node
-    buildCommand: npm install && npm run build
-    startCommand: npm start
-    envVars:
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
-```
+- Certificado SSL valido emitido por CA reconhecida
+- **Let's Encrypt** e aceito e gratuito
+- Certificados auto-assinados **NAO** sao aceitos
+- Certifique-se de que a cadeia completa (chain) esta configurada
+- Configure renovacao automatica (certbot renew via cron)
 
-### Vercel (Serverless)
-```typescript
-// api/webhook.ts
-import { VercelRequest, VercelResponse } from '@vercel/node';
-import TelegramBot from 'node-telegram-bot-api';
+### Retry logic e idempotencia
 
-const bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN!);
+A Meta reenvia eventos com backoff exponencial quando nao recebe HTTP 200:
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method === 'POST') {
-    bot.processUpdate(req.body);
-    res.status(200).send('OK');
-  } else {
-    res.status(200).json({ status: 'ok' });
+| Tentativa | Intervalo aproximado |
+|-----------|---------------------|
+| 1a | Imediato |
+| 2a | ~1 minuto |
+| 3a | ~5 minutos |
+| 4a | ~30 minutos |
+| Seguintes | Backoff crescente ate 7 dias |
+
+**Implemente idempotencia:**
+
+```javascript
+const processedMessages = new Set(); // Em producao, use Redis
+
+function isNewMessage(messageId) {
+  if (processedMessages.has(messageId)) {
+    return false;
   }
+  processedMessages.add(messageId);
+
+  // Limpar mensagens antigas apos 24h (em producao, use TTL do Redis)
+  setTimeout(() => processedMessages.delete(messageId), 86400000);
+  return true;
+}
+
+// No handler:
+if (!isNewMessage(message.id)) {
+  console.log(`Duplicate message ${message.id}, skipping`);
+  return;
 }
 ```
 
-### Docker
-```dockerfile
-FROM node:20-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --production
-COPY . .
-EXPOSE 3000
-CMD ["node", "dist/index.js"]
+### Scaling e capacidade
+
+A Meta recomenda que o seu servidor suporte:
+
+| Metrica | Recomendacao |
+|---------|-------------|
+| Capacidade de entrada | **3x** o volume de mensagens enviadas + **1x** mensagens recebidas |
+| Tempo de resposta | < 5 segundos (idealmente < 1 segundo) |
+| Disponibilidade | 99.9% uptime minimo |
+
+**Arquitetura recomendada para alto volume:**
+
+```
+[Meta Webhook] --> [Load Balancer]
+                        |
+                   [Web Server]  --> Responde 200 imediatamente
+                        |
+                   [Message Queue] (Redis/SQS/RabbitMQ)
+                        |
+                   [Workers]  --> Processamento assincrono
 ```
 
+### Monitoramento de saude do webhook
+
+```javascript
+// Endpoint de health check
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'healthy',
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Metricas essenciais para monitorar:
+// - Taxa de erros 4xx/5xx no endpoint /webhook
+// - Latencia media de resposta (deve ser < 1s)
+// - Numero de mensagens duplicadas recebidas
+// - Fila de processamento (tamanho e tempo medio)
+// - Falhas de validacao HMAC (possivel ataque)
+```
+
+**Alertas recomendados:**
+
+| Alerta | Threshold | Acao |
+|--------|-----------|------|
+| Latencia alta | > 3 segundos | Investigar gargalos, escalar workers |
+| Taxa de erro | > 1% | Verificar logs, possivel bug no handler |
+| Falha HMAC | > 0 por hora | Possivel ataque; verificar APP_SECRET |
+| Fila crescendo | > 1000 mensagens | Escalar workers de processamento |
+| Webhook desativado | Alerta da Meta | Verificar SSL e disponibilidade |
+
 ---
 
-## Seguranca
+## Checklist Final
 
-1. **Secret Token:** Sempre use `secret_token` ao registrar webhook e valide o header `X-Telegram-Bot-Api-Secret-Token`
-2. **URL com token:** Inclua o token na URL do webhook para uma camada extra de seguranca
-3. **IP whitelist:** Telegram envia webhooks dos IPs:
-   - `149.154.160.0/20`
-   - `91.108.4.0/22`
-4. **HTTPS obrigatorio:** Nunca use HTTP em producao
-5. **Nao exponha o token:** Use variaveis de ambiente, nunca hardcode
-
----
-
-## Troubleshooting
-
-| Problema | Causa | Solucao |
-|----------|-------|---------|
-| Webhook nao recebe updates | URL incorreta ou SSL invalido | Verifique com `getWebhookInfo` |
-| Erro 409 Conflict | Polling e webhook ativos | Delete webhook ou pare polling |
-| Erro 401 Unauthorized | Token invalido | Verifique token com `/getMe` |
-| Updates duplicados | Nao retorna 200 | Garanta HTTP 200 no handler |
-| `last_error_message` | Diversas | Verifique o campo em `getWebhookInfo` |
-| Timeout | Handler demora >60s | Processe async, responda 200 rapido |
+- [ ] Endpoint acessivel via HTTPS com certificado valido
+- [ ] Verificacao GET retorna challenge como plain text
+- [ ] Handler POST responde 200 em menos de 5 segundos
+- [ ] Validacao HMAC-SHA256 implementada com raw body
+- [ ] Comparacao constant-time (timingSafeEqual / compare_digest)
+- [ ] Idempotencia para mensagens duplicadas
+- [ ] Processamento assincrono para operacoes demoradas
+- [ ] Monitoramento e alertas configurados
+- [ ] APP_SECRET e VERIFY_TOKEN em variaveis de ambiente (nunca no codigo)
+- [ ] Logs estruturados para debugging em producao

@@ -7,80 +7,66 @@ tags: advanced, patching, upgrade, breaking-change
 
 ## Use Patching for Safe Workflow Upgrades
 
-Use `dbos.Patch` to safely deploy breaking changes to workflow code. Breaking changes alter which steps run or their order, which can cause recovery failures.
+Use `DBOS.patch()` to safely deploy breaking changes to workflow code. Breaking changes alter which steps run or their order, which can cause recovery failures.
 
 **Incorrect (breaking change without patching):**
 
-```go
+```typescript
 // BEFORE: original workflow
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	result, _ := dbos.RunAsStep(ctx, foo, dbos.WithStepName("foo"))
-	_, _ = dbos.RunAsStep(ctx, bar, dbos.WithStepName("bar"))
-	return result, nil
+async function workflowFn() {
+  await foo();
+  await bar();
 }
+const workflow = DBOS.registerWorkflow(workflowFn);
 
 // AFTER: breaking change - recovery will fail for in-progress workflows!
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	result, _ := dbos.RunAsStep(ctx, baz, dbos.WithStepName("baz")) // Changed step
-	_, _ = dbos.RunAsStep(ctx, bar, dbos.WithStepName("bar"))
-	return result, nil
+async function workflowFn() {
+  await baz(); // Changed step
+  await bar();
 }
+const workflow = DBOS.registerWorkflow(workflowFn);
 ```
 
 **Correct (using patch):**
 
-```go
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	useBaz, err := dbos.Patch(ctx, "use-baz")
-	if err != nil {
-		return "", err
-	}
-	var result string
-	if useBaz {
-		result, _ = dbos.RunAsStep(ctx, baz, dbos.WithStepName("baz")) // New workflows
-	} else {
-		result, _ = dbos.RunAsStep(ctx, foo, dbos.WithStepName("foo")) // Old workflows
-	}
-	_, _ = dbos.RunAsStep(ctx, bar, dbos.WithStepName("bar"))
-	return result, nil
+```typescript
+async function workflowFn() {
+  if (await DBOS.patch("use-baz")) {
+    await baz(); // New workflows run this
+  } else {
+    await foo(); // Old workflows continue with original code
+  }
+  await bar();
 }
+const workflow = DBOS.registerWorkflow(workflowFn);
 ```
 
-`dbos.Patch` returns `true` for new workflows and `false` for workflows that started before the patch.
+`DBOS.patch()` returns `true` for new workflows and `false` for workflows that started before the patch.
 
 **Deprecating patches (after all old workflows complete):**
 
-```go
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	dbos.DeprecatePatch(ctx, "use-baz") // Always takes the new path
-	result, _ := dbos.RunAsStep(ctx, baz, dbos.WithStepName("baz"))
-	_, _ = dbos.RunAsStep(ctx, bar, dbos.WithStepName("bar"))
-	return result, nil
+```typescript
+async function workflowFn() {
+  if (await DBOS.deprecatePatch("use-baz")) { // Always returns true
+    await baz();
+  }
+  await bar();
 }
+const workflow = DBOS.registerWorkflow(workflowFn);
 ```
 
-**Removing patches (after all workflows using DeprecatePatch complete):**
+**Removing patches (after all workflows using deprecatePatch complete):**
 
-```go
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	result, _ := dbos.RunAsStep(ctx, baz, dbos.WithStepName("baz"))
-	_, _ = dbos.RunAsStep(ctx, bar, dbos.WithStepName("bar"))
-	return result, nil
+```typescript
+async function workflowFn() {
+  await baz();
+  await bar();
 }
+const workflow = DBOS.registerWorkflow(workflowFn);
 ```
 
-Lifecycle: `Patch()` → deploy → wait for old workflows → `DeprecatePatch()` → deploy → wait → remove patch entirely.
+Lifecycle: `patch()` → deploy → wait for old workflows → `deprecatePatch()` → deploy → wait → remove patch entirely.
 
-**Required configuration** — patching must be explicitly enabled:
+Use `DBOS.listWorkflows` to check for active old workflows before deprecating or removing patches.
 
-```go
-ctx, _ := dbos.NewDBOSContext(context.Background(), dbos.Config{
-	AppName:        "my-app",
-	DatabaseURL:    os.Getenv("DBOS_SYSTEM_DATABASE_URL"),
-	EnablePatching: true, // Required for dbos.Patch and dbos.DeprecatePatch
-})
-```
-
-Without `EnablePatching: true`, calls to `dbos.Patch` and `dbos.DeprecatePatch` will fail.
-
-Reference: [Patching](https://docs.dbos.dev/golang/tutorials/upgrading-workflows#patching)
+Reference: [Patching](https://docs.dbos.dev/typescript/tutorials/upgrading-workflows#patching)

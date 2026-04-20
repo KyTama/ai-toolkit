@@ -2,7 +2,7 @@
 
 ## Overview
 
-This reference guide provides comprehensive information for senior architect.
+This reference guide provides comprehensive information for senior fullstack.
 
 ## Patterns and Practices
 
@@ -37,7 +37,7 @@ export class Example {
 ### Pattern 2: Advanced Technique
 
 **Description:**
-Another important pattern for senior architect.
+Another important pattern for senior fullstack.
 
 **Implementation:**
 ```typescript

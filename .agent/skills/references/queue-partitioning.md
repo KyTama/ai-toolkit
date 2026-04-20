@@ -11,32 +11,53 @@ Partitioned queues apply flow control limits per partition key instead of the en
 
 **Incorrect (global concurrency for per-user limits):**
 
-```go
+```typescript
 // Global concurrency=1 blocks ALL users, not per-user
-queue := dbos.NewWorkflowQueue(ctx, "tasks",
-	dbos.WithGlobalConcurrency(1),
-)
+const queue = new WorkflowQueue("tasks", { concurrency: 1 });
 ```
 
 **Correct (partitioned queue):**
 
-```go
-queue := dbos.NewWorkflowQueue(ctx, "tasks",
-	dbos.WithPartitionQueue(),
-	dbos.WithGlobalConcurrency(1),
-)
+```typescript
+const queue = new WorkflowQueue("tasks", {
+  partitionQueue: true,
+  concurrency: 1,
+});
 
-func onUserTask(ctx dbos.DBOSContext, userID, task string) error {
-	// Each user gets their own partition - at most 1 task per user
-	// but tasks from different users can run concurrently
-	_, err := dbos.RunWorkflow(ctx, processTask, task,
-		dbos.WithQueue(queue.Name),
-		dbos.WithQueuePartitionKey(userID),
-	)
-	return err
+async function onUserTask(userID: string, task: string) {
+  // Each user gets their own partition - at most 1 task per user
+  // but tasks from different users can run concurrently
+  await DBOS.startWorkflow(processTask, {
+    queueName: queue.name,
+    enqueueOptions: { queuePartitionKey: userID },
+  })(task);
 }
 ```
 
-When a queue has `WithPartitionQueue()` enabled, you **must** provide a `WithQueuePartitionKey()` when enqueuing. Partition keys and deduplication IDs cannot be used together.
+**Two-level queueing (per-user + global limits):**
 
-Reference: [Partitioning Queues](https://docs.dbos.dev/golang/tutorials/queue-tutorial#partitioning-queues)
+```typescript
+const concurrencyQueue = new WorkflowQueue("concurrency-queue", { concurrency: 5 });
+const partitionedQueue = new WorkflowQueue("partitioned-queue", {
+  partitionQueue: true,
+  concurrency: 1,
+});
+
+// At most 1 task per user AND at most 5 tasks globally
+async function onUserTask(userID: string, task: string) {
+  await DBOS.startWorkflow(concurrencyManager, {
+    queueName: partitionedQueue.name,
+    enqueueOptions: { queuePartitionKey: userID },
+  })(task);
+}
+
+async function concurrencyManagerFn(task: string) {
+  const handle = await DBOS.startWorkflow(processTask, {
+    queueName: concurrencyQueue.name,
+  })(task);
+  return await handle.getResult();
+}
+const concurrencyManager = DBOS.registerWorkflow(concurrencyManagerFn);
+```
+
+Reference: [Partitioning Queues](https://docs.dbos.dev/typescript/tutorials/queue-tutorial#partitioning-queues)

@@ -1,160 +1,232 @@
-# AI Studio Image — Guia Avancado de Prompt Engineering
+# Prompt Engineering para Stable Diffusion
 
-## Principio Fundamental (da Google)
+## Indice
 
-> "Describe the scene, don't just list keywords."
+1. [Estrutura do Prompt](#estrutura-do-prompt)
+2. [Qualificadores de Qualidade](#qualificadores-de-qualidade)
+3. [Iluminacao](#iluminacao)
+4. [Composicao](#composicao)
+5. [Estilos Artisticos](#estilos-artisticos)
+6. [Negative Prompts](#negative-prompts)
+7. [Tecnicas Avancadas](#tecnicas-avancadas)
+8. [Exemplos por Categoria](#exemplos-por-categoria)
 
-Paragrafos narrativos e descritivos sempre superam listas de palavras-chave
-porque aproveitam a compreensao profunda de linguagem do modelo.
+---
 
-## Templates Oficiais
+## Estrutura do Prompt
 
-### 1. Cenas Fotorrealistas
-
-```
-A photorealistic [tipo de enquadramento] of [sujeito], [acao/expressao],
-set in [ambiente]. Illuminated by [iluminacao], creating [humor/atmosfera].
-Captured with [camera/lente], emphasizing [texturas/detalhes].
-```
-
-### 2. Mockups de Produto
+Stable Diffusion responde melhor a prompts estruturados em camadas:
 
 ```
-High-resolution product photograph of [produto] on [superficie].
-Lighting: [setup] to [proposito]. Camera angle: [angulo] showcasing [feature].
-Ultra-realistic, sharp focus on [detalhe].
+[assunto principal], [detalhes visuais], [estilo], [iluminacao], [qualidade], [camera/tecnica]
 ```
 
-### 3. Material Educacional
+Cada camada adiciona especificidade. Comece pelo assunto e va adicionando detalhes.
 
+**Bom:**
 ```
-Create a [tipo visual] explaining [conceito] styled as [referencia].
-Show [elementos-chave] and [resultado]. Design resembles [exemplo],
-suitable for [audiencia-alvo].
-```
-
-### 4. Texto em Imagens
-
-```
-Create a [tipo] for [marca] with text "[texto exato]" in [estilo fonte].
-Design should be [estilo], with [esquema de cores].
+a warrior princess in golden armor, intricate filigree details,
+fantasy art style, dramatic rim lighting, 8k uhd, highly detailed
 ```
 
-**Limite para Imagen: 25 caracteres, ate 3 frases distintas.**
-**Para texto complexo: use gemini-pro-image.**
-
-## Tecnicas de Humanizacao
-
-### A Camera de Celular
-
-O segredo para imagens humanizadas esta na simulacao da camera de celular:
-
-- **Profundidade de campo rasa**: Lentes pequenas criam bokeh natural
-- **Ruido de sensor**: Especialmente em ambientes com pouca luz
-- **Distorcao de lente**: Bordas levemente distorcidas em lente wide
-- **Auto-exposicao imperfeita**: Areas levemente sobre/sub-expostas
-- **Granulacao**: Textura organica que adiciona vida a imagem
-
-### Expressoes Genuinas
-
-Evite poses de estudio. Descreva momentos reais:
-
-- "caught mid-laugh while talking to a friend"
-- "looking down at phone with slight smile"
-- "concentrating on work, didn't notice camera"
-- "turning to look at something off-camera"
-
-### Ambientes Reais
-
-Descreva cenarios com vida:
-
-- "coffee shop with other customers blurred in background"
-- "kitchen with used cutting board and half-chopped vegetables"
-- "desk with coffee stain ring, scattered pens, and post-its"
-- "park bench with leaves on ground, pigeons nearby"
-
-## Terminologia Fotografica para Prompts
-
-### Iluminacao
-- Golden hour, blue hour, overcast diffused
-- Window light, mixed indoor lighting
-- Backlit with lens flare
-- Open shade, dappled forest light
-
-### Lentes e Camera
-- 85mm portrait lens, 35mm wide angle
-- f/1.8 shallow depth of field
-- Smartphone camera, iPhone quality
-- Natural bokeh, creamy background
-
-### Composicao
-- Rule of thirds, off-center subject
-- Leading lines, natural framing
-- Negative space, breathing room
-- Layered depth: foreground/midground/background
-
-### Textura e Detalhe
-- Visible skin pores and natural blemishes
-- Fabric texture, material quality
-- Environmental texture: wood grain, concrete, brick
-- Water droplets, steam, atmospheric particles
-
-## Niveis de Complexidade
-
-### Prompt Simples (Bom)
+**Ruim:**
 ```
-Mulher jovem tomando cafe em cafeteria, luz natural da janela
+princess
 ```
 
-### Prompt Intermediario (Melhor)
+## Qualificadores de Qualidade
+
+Adicione ao final do prompt para melhorar a qualidade geral:
+
+### Alta Qualidade
+- `masterpiece, best quality`
+- `highly detailed, ultra detailed`
+- `8k uhd, high resolution`
+- `sharp focus, crisp details`
+- `professional, award-winning`
+
+### Renderizacao
+- `ray tracing, global illumination`
+- `physically based rendering`
+- `subsurface scattering`
+- `volumetric lighting`
+
+### Fotografia
+- `shot on Canon EOS R5`
+- `85mm f/1.4 lens`
+- `DSLR quality`
+- `film grain, Kodak Portra 400`
+
+## Iluminacao
+
+A iluminacao define o humor da imagem:
+
+| Tipo | Efeito | Uso |
+|------|--------|-----|
+| `natural lighting` | Suave, realista | Cenas externas |
+| `golden hour` | Quente, dourado | Retratos, paisagens |
+| `dramatic lighting` | Alto contraste | Acao, drama |
+| `rim lighting` | Contorno brilhante | Retratos artisticos |
+| `studio lighting` | Uniforme, profissional | Produtos, retratos |
+| `neon lighting` | Colorido, urbano | Cyberpunk, noturno |
+| `candlelight` | Quente, intimo | Cenas intimistas |
+| `moonlight` | Frio, misterioso | Noturno, fantasy |
+| `chiaroscuro` | Extremo claro/escuro | Classico, dramatico |
+| `backlit` | Silhueta, halo | Artistico |
+| `volumetric fog` | Atmosferico | Fantasy, horror |
+
+## Composicao
+
+Controle o enquadramento e perspectiva:
+
+| Termo | Efeito |
+|-------|--------|
+| `close-up portrait` | Rosto em destaque |
+| `full body shot` | Corpo inteiro |
+| `wide angle` | Panoramico, expansivo |
+| `bird's eye view` | Vista aerea |
+| `low angle` | De baixo para cima (poder) |
+| `dutch angle` | Inclinado (tensao) |
+| `symmetrical` | Simetria central |
+| `rule of thirds` | Composicao classica |
+| `depth of field` | Fundo desfocado |
+| `macro` | Extremo close-up |
+
+## Estilos Artisticos
+
+### Por Movimento
+- `art nouveau` — Curvas organicas, decorativo
+- `art deco` — Geometrico, luxuoso
+- `impressionism` — Pinceladas visiveis
+- `surrealism` — Surrealista, onírico
+- `baroque` — Dramatico, ornamentado
+- `romanticism` — Emocional, natureza
+
+### Por Midia
+- `oil painting` — Classico, textural
+- `watercolor` — Suave, fluido
+- `pencil sketch` — Monocromatico, linhas
+- `digital painting` — Limpo, detalhado
+- `vector art` — Formas limpas, flat
+- `pixel art` — Retro, blocky
+- `3d render` — Volumetrico, realista
+
+### Por Referencia
+- `trending on artstation` — Alta qualidade digital
+- `unreal engine 5` — Fotorrealista 3D
+- `octane render` — Render premium
+- `studio ghibli` — Anime japones classico
+
+## Negative Prompts
+
+Negative prompts removem elementos indesejados. A skill aplica automaticamente
+por estilo, mas voce pode adicionar com `--negative-prompt`.
+
+### Universais (bons para quase tudo)
 ```
-Young woman sitting by a large window in a cozy coffee shop, holding a
-warm latte, morning sunlight creating soft shadows, genuine relaxed smile,
-wearing a casual sweater, taken with smartphone
+low quality, blurry, distorted, deformed, ugly,
+bad anatomy, bad proportions, extra limbs,
+watermark, text, signature, logo
 ```
 
-### Prompt Avancado (Excelente)
+### Para Fotorrealismo
 ```
-A medium close-up photograph of a young woman in her late 20s sitting at
-a wooden table next to a large cafe window. She is holding a ceramic latte
-cup with both hands, steam visible, looking slightly to the side with a
-genuine warm smile. Soft morning sunlight streams through the window creating
-natural shadows across the table. She wears a casual cream knit sweater with
-slightly pushed-up sleeves. Her hair is naturally styled, not perfect.
-Background shows blurred cafe interior with other customers. Taken with a
-smartphone camera, natural depth of field, no professional lighting or flash.
-Real skin texture visible, subtle freckles. The image feels warm, authentic,
-and completely unposed — like a friend snapped this photo across the table.
+cartoon, anime, painting, illustration,
+drawing, cgi, render, sketch, comic
 ```
 
-## Erros Comuns a Evitar
+### Para Arte
+```
+photo, photograph, realistic, 3d render,
+low quality, amateur
+```
 
-1. **Prompt muito curto** → Resultado generico
-2. **Lista de keywords** → Menos natural que narrativa
-3. **Pedir "perfeicao"** → AI gera algo que parece artificial
-4. **Esquecer o contexto** → Fundo generico/vazio
-5. **Nao especificar camera** → Modelo assume DSLR profissional
-6. **Pele "perfeita"** → Uncanny valley, parece falso
-7. **Iluminacao de estudio** → Mata a naturalidade
-8. **Poses de modelo** → Stock photo vibe
+### Para Rostos
+```
+deformed face, ugly face, bad eyes,
+cross-eyed, asymmetric face, extra fingers
+```
 
-## Features Avancadas
+## Tecnicas Avancadas
 
-### Multi-Turn (Gemini)
-Use chat para iterar:
-1. Gere a imagem base
-2. "Move the coffee cup to the left"
-3. "Make the lighting warmer"
-4. "Add a small plant in the background"
+### Peso de Palavras
+Alguns modelos suportam peso entre parenteses:
+```
+(masterpiece:1.4), (beautiful:1.2), landscape
+```
+Maior peso = mais enfase nesse elemento.
 
-### Reference Images (Gemini Pro)
-Envie ate 14 imagens de referencia:
-- 6 para objetos (alta fidelidade)
-- 5 para pessoas (consistencia de personagem)
+### Prompt Mixing
+Combine estilos para resultados unicos:
+```
+cyberpunk city, art nouveau architecture, neon lights,
+watercolor style with digital art details
+```
 
-### Thinking Mode (Gemini Pro)
-O modelo "pensa" antes de gerar — cria composicoes intermediarias
-para refinar o resultado final. Ideal para cenas complexas.
+### Descricao Progressiva
+Comece amplo, va afunilando:
+```
+epic landscape, mountain range at sunset,
+snow-capped peaks reflecting golden light,
+a lone traveler on a winding path below,
+fantasy art, dramatic clouds, volumetric lighting
+```
 
-### Search Grounding (Gemini Pro)
-Gera imagens baseadas em informacoes em tempo real da web.
+### Mood Words
+Palavras que definem o tom emocional:
+- `serene, peaceful, calm` — Tranquilo
+- `epic, grand, majestic` — Epico
+- `dark, moody, ominous` — Sombrio
+- `whimsical, playful, fun` — Divertido
+- `ethereal, dreamy, mystical` — Onirico
+- `gritty, raw, intense` — Intenso
+
+## Exemplos por Categoria
+
+### Retrato Artistico
+```
+a young woman with flowing red hair, wind-blown,
+freckles, green eyes, wearing a flower crown,
+oil painting style, warm golden hour lighting,
+masterpiece, highly detailed, soft focus background
+```
+
+### Paisagem Fantasy
+```
+floating islands above clouds, waterfalls cascading into void,
+ancient temple ruins with glowing runes, bioluminescent plants,
+epic fantasy landscape, dramatic sunset, volumetric god rays,
+concept art, matte painting, 8k uhd
+```
+
+### Sci-Fi Ambiente
+```
+neon-lit cyberpunk alley in rain, holographic advertisements,
+steam rising from grates, lone figure with umbrella,
+blade runner aesthetic, moody atmosphere, reflections on wet ground,
+cinematic composition, anamorphic lens flare
+```
+
+### Produto/Objeto
+```
+luxury wristwatch on marble surface,
+crystal clear details, metal and glass textures,
+professional product photography, studio lighting,
+shallow depth of field, 4k, commercial quality
+```
+
+### Game Asset
+```
+crystal sword with ice enchantment,
+glowing blue runes along the blade, ornate silver handle,
+game item concept art, clean background,
+multiple angle views, pixel-perfect details
+```
+
+### Poster/Cover
+```
+epic dragon perched on mountain peak, wings spread wide,
+medieval castle in valley below, army approaching,
+cinematic movie poster composition, dramatic sky,
+bold contrast, fantasy art, highly detailed illustration
+```

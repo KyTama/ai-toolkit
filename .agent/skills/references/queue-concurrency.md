@@ -11,39 +11,43 @@ Queues support worker-level and global concurrency limits to prevent resource ex
 
 **Incorrect (no concurrency control):**
 
-```go
-queue := dbos.NewWorkflowQueue(ctx, "heavy_tasks") // No limits - could exhaust memory
+```typescript
+const queue = new WorkflowQueue("heavy_tasks"); // No limits - could exhaust memory
 ```
 
 **Correct (worker concurrency):**
 
-```go
+```typescript
 // Each process runs at most 5 tasks from this queue
-queue := dbos.NewWorkflowQueue(ctx, "heavy_tasks",
-	dbos.WithWorkerConcurrency(5),
-)
+const queue = new WorkflowQueue("heavy_tasks", { workerConcurrency: 5 });
 ```
 
 **Correct (global concurrency):**
 
-```go
+```typescript
 // At most 10 tasks run across ALL processes
-queue := dbos.NewWorkflowQueue(ctx, "limited_tasks",
-	dbos.WithGlobalConcurrency(10),
-)
+const queue = new WorkflowQueue("limited_tasks", { concurrency: 10 });
 ```
 
 **In-order processing (sequential):**
 
-```go
+```typescript
 // Only one task at a time - guarantees order
-serialQueue := dbos.NewWorkflowQueue(ctx, "sequential_queue",
-	dbos.WithGlobalConcurrency(1),
-)
+const serialQueue = new WorkflowQueue("sequential_queue", { concurrency: 1 });
+
+async function processEventFn(event: string) {
+  // ...
+}
+const processEvent = DBOS.registerWorkflow(processEventFn);
+
+app.post("/events", async (req, res) => {
+  await DBOS.startWorkflow(processEvent, { queueName: serialQueue.name })(req.body.event);
+  res.send("Queued!");
+});
 ```
 
 Worker concurrency is recommended for most use cases. Take care with global concurrency as any `PENDING` workflow on the queue counts toward the limit, including workflows from previous application versions.
 
-When using worker concurrency, each process must have a unique `ExecutorID` set in configuration (this is automatic with DBOS Conductor or Cloud).
+When using worker concurrency, each process must have a unique `executorID` set in configuration (this is automatic with DBOS Conductor or Cloud).
 
-Reference: [Managing Concurrency](https://docs.dbos.dev/golang/tutorials/queue-tutorial#managing-concurrency)
+Reference: [Managing Concurrency](https://docs.dbos.dev/typescript/tutorials/queue-tutorial#managing-concurrency)

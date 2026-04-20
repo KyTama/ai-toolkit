@@ -7,41 +7,50 @@ tags: pattern, debounce, delay, efficiency
 
 ## Debounce Workflows to Prevent Wasted Work
 
-Use `dbos.NewDebouncer` to delay workflow execution until some time has passed since the last trigger. This prevents wasted work when a workflow is triggered multiple times in quick succession.
+Use `Debouncer` to delay workflow execution until some time has passed since the last trigger. This prevents wasted work when a workflow is triggered multiple times in quick succession.
 
 **Incorrect (executing on every trigger):**
 
-```go
+```typescript
+async function processInputFn(userInput: string) {
+  // Expensive processing
+}
+const processInput = DBOS.registerWorkflow(processInputFn);
+
 // Every keystroke triggers a new workflow - wasteful!
-func onInputChange(ctx dbos.DBOSContext, userInput string) {
-	dbos.RunWorkflow(ctx, processInput, userInput)
+async function onInputChange(userInput: string) {
+  await processInput(userInput);
 }
 ```
 
 **Correct (using Debouncer):**
 
-```go
-// Create debouncer before Launch()
-debouncer := dbos.NewDebouncer(ctx, processInput,
-	dbos.WithDebouncerTimeout(120*time.Second), // Max wait: 2 minutes
-)
+```typescript
+import { DBOS, Debouncer } from "@dbos-inc/dbos-sdk";
 
-func onInputChange(ctx dbos.DBOSContext, userID, userInput string) error {
-	// Delays execution by 60 seconds from the last call
-	// Uses the LAST set of inputs when finally executing
-	_, err := debouncer.Debounce(ctx, userID, 60*time.Second, userInput)
-	return err
+async function processInputFn(userInput: string) {
+  // Expensive processing
+}
+const processInput = DBOS.registerWorkflow(processInputFn);
+
+const debouncer = new Debouncer({
+  workflow: processInput,
+  debounceTimeoutMs: 120000, // Max wait: 2 minutes
+});
+
+async function onInputChange(userId: string, userInput: string) {
+  // Delays execution by 60 seconds from the last call
+  // Uses the LAST set of inputs when finally executing
+  await debouncer.debounce(userId, 60000, userInput);
 }
 ```
 
 Key behaviors:
-- First argument to `Debounce` is the debounce key, grouping executions together (e.g., per user)
-- Second argument is the delay duration from the last call
-- `WithDebouncerTimeout` sets a max wait time since the first trigger
+- `debounceKey` groups executions that are debounced together (e.g., per user)
+- `debouncePeriodMs` delays execution by this amount from the last call
+- `debounceTimeoutMs` sets a max wait time since the first trigger
 - When the workflow finally executes, it uses the **last** set of inputs
-- After execution begins, the next `Debounce` call starts a new cycle
-- Debouncers must be created **before** `Launch()`
+- After execution begins, the next `debounce` call starts a new cycle
+- Workflows from `ConfiguredInstance` classes cannot be debounced
 
-Type signature: `Debouncer[P any, R any]` — the type parameters match the target workflow.
-
-Reference: [Debouncing Workflows](https://docs.dbos.dev/golang/tutorials/workflow-tutorial#debouncing)
+Reference: [Debouncing Workflows](https://docs.dbos.dev/typescript/tutorials/workflow-tutorial#debouncing-workflows)

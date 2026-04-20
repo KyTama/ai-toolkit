@@ -11,58 +11,55 @@ Workflows have specific constraints to maintain durability guarantees. Violating
 
 **Incorrect (starting workflows from steps):**
 
-```go
-func myStep(ctx context.Context) (string, error) {
-	// Don't start workflows from steps!
-	// The step's context.Context does not support workflow operations
-	return "", nil
+```typescript
+async function myStep() {
+  // Don't start workflows from steps!
+  await DBOS.startWorkflow(otherWorkflow)();
 }
 
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	// Starting a child workflow inside a step breaks determinism
-	dbos.RunAsStep(ctx, func(ctx context.Context) (string, error) {
-		handle, _ := dbos.RunWorkflow(ctx.(dbos.DBOSContext), otherWorkflow, "data") // WRONG
-		return handle.GetWorkflowID(), nil
-	})
-	return "", nil
+async function myOtherStep() {
+  // Don't call recv from steps!
+  const msg = await DBOS.recv("topic");
+}
+
+async function myWorkflowFn() {
+  await DBOS.runStep(myStep, { name: "myStep" });
 }
 ```
 
 **Correct (workflow operations only from workflows):**
 
-```go
-func fetchData(ctx context.Context) (string, error) {
-	// Steps only do external operations
-	resp, err := http.Get("https://api.example.com")
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	return string(body), nil
+```typescript
+async function fetchData() {
+  // Steps only do external operations
+  return await fetch("https://api.example.com").then(r => r.json());
 }
 
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	data, err := dbos.RunAsStep(ctx, fetchData, dbos.WithStepName("fetchData"))
-	if err != nil {
-		return "", err
-	}
-	// Start child workflows from the parent workflow
-	handle, err := dbos.RunWorkflow(ctx, otherWorkflow, data)
-	if err != nil {
-		return "", err
-	}
-	// Receive messages from the workflow
-	msg, err := dbos.Recvstring
-	// Set events from the workflow
-	dbos.SetEvent(ctx, "status", "done")
-	return data, nil
+async function myWorkflowFn() {
+  await DBOS.runStep(fetchData, { name: "fetchData" });
+  // Start child workflows from the parent workflow
+  await DBOS.startWorkflow(otherWorkflow)();
+  // Receive messages from the workflow
+  const msg = await DBOS.recv("topic");
+  // Set events from the workflow
+  await DBOS.setEvent("status", "done");
 }
+const myWorkflow = DBOS.registerWorkflow(myWorkflowFn);
 ```
 
 Additional constraints:
 - Don't modify global variables from workflows or steps
-- All workflows and queues must be registered **before** `Launch()`
-- Concurrent steps must start in deterministic order using `dbos.Go`/`dbos.Select`
+- Steps in parallel must start in deterministic order:
 
-Reference: [Workflow Guarantees](https://docs.dbos.dev/golang/tutorials/workflow-tutorial#workflow-guarantees)
+```typescript
+// CORRECT - deterministic start order
+const results = await Promise.allSettled([
+  DBOS.runStep(() => step1("arg1"), { name: "step1" }),
+  DBOS.runStep(() => step2("arg2"), { name: "step2" }),
+  DBOS.runStep(() => step3("arg3"), { name: "step3" }),
+]);
+```
+
+Use `Promise.allSettled` instead of `Promise.all` to safely handle errors without crashing the Node.js process.
+
+Reference: [Workflow Guarantees](https://docs.dbos.dev/typescript/tutorials/workflow-tutorial#workflow-guarantees)

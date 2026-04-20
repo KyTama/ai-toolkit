@@ -7,38 +7,37 @@ tags: queue, deduplication, idempotent, duplicate
 
 ## Deduplicate Queued Workflows
 
-Set a deduplication ID when enqueuing to prevent duplicate workflow executions. If a workflow with the same deduplication ID is already enqueued or executing, a `DBOSError` with code `QueueDeduplicated` is returned.
+Set a deduplication ID when enqueuing to prevent duplicate workflow executions. If a workflow with the same deduplication ID is already enqueued or executing, a `DBOSQueueDuplicatedError` is thrown.
 
 **Incorrect (no deduplication):**
 
-```go
-// Multiple calls could enqueue duplicates
-func handleClick(ctx dbos.DBOSContext, userID, task string) error {
-	_, err := dbos.RunWorkflow(ctx, processTask, task,
-		dbos.WithQueue(queue.Name),
-	)
-	return err
+```typescript
+// Multiple clicks could enqueue duplicates
+async function handleClick(userId: string) {
+  await DBOS.startWorkflow(processTask, { queueName: queue.name })("task");
 }
 ```
 
 **Correct (with deduplication):**
 
-```go
-func handleClick(ctx dbos.DBOSContext, userID, task string) error {
-	_, err := dbos.RunWorkflow(ctx, processTask, task,
-		dbos.WithQueue(queue.Name),
-		dbos.WithDeduplicationID(userID),
-	)
-	if err != nil {
-		// Check if it was deduplicated
-		var dbosErr *dbos.DBOSError
-		if errors.As(err, &dbosErr) && dbosErr.Code == dbos.QueueDeduplicated {
-			fmt.Println("Task already in progress for user:", userID)
-			return nil
-		}
-		return err
-	}
-	return nil
+```typescript
+const queue = new WorkflowQueue("task_queue");
+
+async function processTaskFn(task: string) {
+  // ...
+}
+const processTask = DBOS.registerWorkflow(processTaskFn);
+
+async function handleClick(userId: string) {
+  try {
+    await DBOS.startWorkflow(processTask, {
+      queueName: queue.name,
+      enqueueOptions: { deduplicationID: userId },
+    })("task");
+  } catch (e) {
+    // DBOSQueueDuplicatedError - workflow already active for this user
+    console.log("Task already in progress for user:", userId);
+  }
 }
 ```
 
@@ -49,4 +48,4 @@ This is useful for:
 - Preventing duplicate form submissions
 - Idempotent event processing
 
-Reference: [Deduplication](https://docs.dbos.dev/golang/tutorials/queue-tutorial#deduplication)
+Reference: [Deduplication](https://docs.dbos.dev/typescript/tutorials/queue-tutorial#deduplication)

@@ -1,534 +1,823 @@
-# Decision Frameworks — Carrier Relationship Management
+# Decision Frameworks — Returns & Reverse Logistics
 
-This reference provides detailed decision trees, scoring matrices, negotiation models,
-and strategic frameworks for managing carrier portfolios, negotiating freight rates,
-running RFPs, and making allocation decisions. It is loaded on demand when the agent
-needs to make or recommend nuanced carrier relationship decisions.
+This reference provides the detailed decision logic, scoring matrices, financial models,
+grading standards, and disposition workflows for returns and reverse logistics operations.
+It is loaded on demand when the agent needs to make or recommend nuanced return-handling
+decisions.
 
-All thresholds, rate assumptions, and market benchmarks reflect US domestic freight
-operations across TL, LTL, intermodal, and brokerage. Adjust for regional markets
-and current cycle position.
-
----
-
-## 1. Rate Negotiation Strategy
-
-### 1.1 Pre-Negotiation Intelligence Gathering
-
-Before entering any rate negotiation, assemble a lane-level data package for each
-lane under discussion. Negotiating without data is guessing; carriers always have
-better data about their own costs than you do about market rates.
-
-#### Data Assembly Checklist
-
-| Data Point | Source | Purpose |
-|-----------|--------|---------|
-| Current contract rate (linehaul + FSC + avg accessorials) | TMS / rate management system | Establish baseline total cost |
-| DAT 90-day lane average (spot and contract) | DAT RateView | Market benchmark for shipper leverage |
-| Greenscreens carrier-specific rate intelligence | Greenscreens.ai | Carrier-specific pricing behavior and predicted pricing |
-| Your volume on this lane (loads/week, annual loads) | TMS shipment history | Volume leverage — carriers price based on density |
-| Carrier's current tender acceptance rate on this lane | TMS acceptance data | Indicator of whether current rate is below carrier's floor |
-| Carrier's OTD and claims performance on this lane | Carrier scorecard | Service quality justification for rate position |
-| Competitor carrier bids (from recent RFP or spot activity) | RFP results / spot tender logs | Alternative pricing to create competitive tension |
-| Diesel price trend and DOE forecast | DOE Weekly Retail Diesel | FSC modeling across price scenarios |
-| Seasonal volume forecast for the lane | Demand planning / sales forecast | Carrier values volume predictability — share forecasts to build trust |
-
-### 1.2 Total Cost Modeling
-
-Never negotiate linehaul in isolation. Model total cost per shipment across diesel
-price scenarios to expose hidden costs and FSC manipulation.
-
-#### Total Cost Formula
-
-```
-Total Cost per Shipment = Linehaul Rate
-                        + Fuel Surcharge (at given diesel price)
-                        + Expected Detention (avg hours × rate × frequency)
-                        + Expected Accessorials (liftgate, residential, etc. × frequency)
-                        + Reweigh/Reclass Fees (LTL — frequency × cost)
-                        + Payment Term Cost (if offering quick-pay discount)
-```
-
-#### Diesel Price Scenario Modeling
-
-For every carrier proposal, calculate total cost at three diesel price points:
-
-| Scenario | Diesel Price | Purpose |
-|----------|-------------|---------|
-| Low | $3.25/gallon | Tests carrier's FSC floor — does the FSC go to zero or maintain a minimum? |
-| Current | Current DOE average | Apples-to-apples comparison with other carriers |
-| High | $4.50/gallon | Exposes aggressive FSC schedules that inflate cost disproportionately |
-
-**Example — Comparing Two TL Carrier Proposals (Chicago to Dallas, ~920 miles):**
-
-```
-Carrier A: Linehaul $2.10/mi, FSC base $3.50, $0.01/mi per $0.05 diesel increase
-Carrier B: Linehaul $1.95/mi, FSC base $3.00, $0.015/mi per $0.05 diesel increase
-
-At diesel $3.50:
-  Carrier A: ($2.10 × 920) + ($0.00 FSC) = $1,932
-  Carrier B: ($1.95 × 920) + ($0.015 × 10 increments × 920) = $1,794 + $138 = $1,932
-
-At diesel $4.50:
-  Carrier A: ($2.10 × 920) + ($0.01 × 20 × 920) = $1,932 + $184 = $2,116
-  Carrier B: ($1.95 × 920) + ($0.015 × 30 × 920) = $1,794 + $414 = $2,208
-
-Carrier B is $92 more expensive at high diesel despite a $0.15/mi lower linehaul.
-The aggressive FSC base ($3.00 vs. $3.50) and steeper increment ($0.015 vs. $0.01)
-make Carrier B the more expensive option when fuel prices rise.
-```
-
-### 1.3 Negotiation Positioning by Market Cycle
-
-The freight market cycle determines your leverage. Negotiate differently in each phase:
-
-#### Shipper-Favorable Market (Capacity Surplus)
-
-Indicators: DAT load-to-truck ratio <3:1, OTRI <5%, spot rates below contract by >10%.
-
-| Tactic | Detail |
-|--------|--------|
-| Push for rate reductions | Target 5-12% reduction on lanes where your rate exceeds DAT contract benchmark by >10% |
-| Extend contract terms | Lock favorable rates for 18-24 months instead of the standard 12. Carriers will accept longer terms to secure volume during a downturn |
-| Negotiate accessorial caps | Push for detention free time of 3 hours (instead of standard 2). Negotiate liftgate and residential fees down 15-20% |
-| Add service commitments | Require 95% OTD and 92% tender acceptance as contract terms with remedy clauses (rate credits for non-performance) |
-| Don't over-squeeze | A carrier losing money on your lanes will exit when the market turns. Leave enough margin for the carrier to cover their variable costs + a thin margin. A carrier hauling your freight at $0.05/mile below their cost will be the first to reject tenders when demand returns |
-
-#### Carrier-Favorable Market (Capacity Shortage)
-
-Indicators: DAT load-to-truck ratio >6:1, OTRI >12%, spot rates above contract by >15%.
-
-| Tactic | Detail |
-|--------|--------|
-| Protect volume commitments | Offer volume guarantees (minimum loads/week) in exchange for capacity commitments. Carriers in a tight market prioritize shippers who provide consistent, guaranteed volume |
-| Accept moderate rate increases | A 5-8% increase is reasonable when the market has moved 15-20%. Refusing all increases pushes carriers to more profitable freight |
-| Accelerate payment terms | Offer 15-day or quick-pay terms (vs. standard 30-day) as a non-rate incentive. Carriers are cash-constrained in tight markets — faster payment is worth 2-3% rate equivalent |
-| Improve shipper operations | Reduce driver detention, offer drop-trailer programs, ensure consistent dock scheduling. Every operational improvement makes your freight more attractive relative to competitors |
-| Negotiate multi-year with escalators | Lock base rates for 24 months with a pre-agreed annual escalator (3-5%) tied to a cost index. Protects against further rate spikes while giving the carrier predictability |
-
-#### Transitional Market
-
-Indicators: Mixed signals — OTRI between 5-12%, spot-contract spread narrowing.
-
-| Tactic | Detail |
-|--------|--------|
-| Benchmark aggressively | Transition markets are when benchmark data matters most. Carriers will argue the market is tighter than it is (if transitioning to carrier-favorable) or softer (if transitioning to shipper-favorable). Let the data decide |
-| Run mini-bids | Instead of full RFPs, run targeted mini-bids on your bottom-performing 20% of lanes. This creates competitive pressure without disrupting your entire routing guide |
-| Lock strategic lanes | Secure rates on your highest-volume, most critical lanes first. Leave secondary lanes flexible to benefit from continued market movement |
-
-### 1.4 Concession Strategy
-
-When a negotiation reaches an impasse, use structured concessions to find agreement
-without giving away core economics:
-
-#### Concession Priority (Give These First — They Cost Less Than They're Worth)
-
-| Concession | Your Cost | Carrier Value | When to Offer |
-|-----------|-----------|---------------|---------------|
-| Volume commitment (guarantee minimum loads/week) | Low — you were shipping this volume anyway | High — predictable volume improves carrier utilization | When carrier won't budge on rate |
-| Faster payment terms (Net 15 vs. Net 30) | Moderate — accelerates cash outflow by 15 days | High — carriers are always cash-constrained | When spread between positions is <5% |
-| Drop-trailer program | Moderate — requires trailer parking space | Very High — eliminates driver detention, improves asset utilization | When carrier cites detention as cost driver |
-| Consistent appointment scheduling | Low — operational discipline | High — drivers can plan routes and HOS around fixed appointments | When carrier cites unpredictable scheduling |
-| Multi-year contract with escalators | Low — locks rate but adds predictability | High — long-term revenue certainty | When carrier values stability over short-term optimization |
-
-#### Concession Boundary (Never Give These Away)
-
-| Element | Why It's Non-Negotiable |
-|---------|----------------------|
-| FSC table transparency | Opaque FSC schedules are a carrier margin tool, not a cost recovery mechanism |
-| Accessorial audit rights | You must be able to verify every accessorial charge against the BOL and contract |
-| Service-level remedies | A contract without OTD and tender acceptance minimums is just a rate sheet with no accountability |
-| Right to re-bid lanes annually | Market conditions change — you need the ability to benchmark and adjust |
-| Carrier compliance requirements (FMCSA, insurance) | Safety and legal compliance are not negotiable under any market condition |
+All thresholds, timelines, and cost assumptions reflect US retail and e-commerce operations
+with applicability to omnichannel, pure-play e-commerce, and brick-and-mortar environments.
 
 ---
 
-## 2. Carrier Portfolio Optimization
+## 1. Disposition Decision Trees by Product Category
 
-### 2.1 Portfolio Health Assessment
+### 1.1 Decision Methodology
 
-Run this assessment quarterly to identify optimization opportunities:
+Every returned item follows a decision tree that routes to the highest-value disposition
+channel. The routing decision is made after grading (see §5) and considers:
 
-#### Step 1: Carrier Concentration Analysis
+1. **Recovered value** at each disposition tier (restock, open box, refurbish, liquidate, donate, destroy)
+2. **Processing cost** for each tier (inspection, repackaging, refurbishment, shipping)
+3. **Time-to-recovery** — cash tied up in returns inventory has a carrying cost
+4. **Regulatory constraints** — some dispositions are prohibited for certain categories
+5. **Brand protection** — premium brands may restrict secondary-market sales
 
-For each lane in your top 50 by volume:
+The **net recovery** for any disposition = `(Sale price at channel) - (Processing cost) - (Shipping cost) - (Channel fees)`.
 
-| Metric | Target | Action If Out of Range |
-|--------|--------|----------------------|
-| Primary carrier volume share | 50-70% | If >70%: diversify. If <50%: routing guide isn't being followed — investigate ops compliance |
-| Number of active carriers on lane | 2-4 | If <2: single point of failure risk. If >4: volume is too fragmented for carriers to care |
-| Backup carrier last-used date | Within 90 days | If >90 days: the backup is stale. Run a test load to confirm the carrier can still service the lane |
-| Spot freight % on lane | <15% | If >15%: routing guide is failing. Either rates are below market or tender acceptance is low |
+Always route to the disposition with the highest net recovery, subject to regulatory and
+brand constraints.
 
-#### Step 2: Carrier Scorecard Triage
+### 1.2 Consumer Electronics
 
-Rank all active carriers by composite score (weighted: OTD 30%, tender acceptance 25%,
-claims ratio 20%, invoice accuracy 15%, communication/responsiveness 10%).
-
-| Tier | Score Range | Action |
-|------|------------|--------|
-| A — Strategic Partners | ≥90% | Increase allocation, offer longer-term contracts, invest in integration (EDI, API), invite to annual business review |
-| B — Reliable Performers | 75-89% | Maintain current allocation, monitor for improvement or decline, include in next RFP |
-| C — Underperformers | 60-74% | Issue corrective action plan with 60-day timeline. Reduce allocation by 25%. If no improvement at 60 days, reduce by another 25% |
-| D — Exit Candidates | <60% | Initiate carrier exit process (see §2.4). Stop new lane awards immediately. Allow existing commitments to run out |
-
-#### Step 3: Spend Optimization
-
-| Analysis | Method | Target |
-|----------|--------|--------|
-| Rate-vs-market alignment | Compare contract rates to DAT contract lane average for each active lane | Within ±8% of DAT. If >+15%, renegotiate. If <-10%, carrier may be underpriced and at exit risk |
-| Accessorial spend ratio | Total accessorials / total linehaul spend | <8% of total spend. If >12%, audit accessorial billing and address root causes (detention, reclass) |
-| Spot premium tracking | (Avg spot rate - avg contract rate) / avg contract rate | <15% premium. If >25%, routing guide coverage is insufficient |
-| Small shipment consolidation | Identify LTL shipments to same destination within 48-hour windows | Consolidate into TL or multi-stop when LTL spend on a lane exceeds $5K/month |
-
-### 2.2 Routing Guide Design
-
-The routing guide is your operational expression of carrier strategy. A well-designed
-guide executes itself; a poorly designed one requires constant manual intervention.
-
-#### Structure by Lane Volume
-
-| Lane Volume | Guide Depth | Primary % | Secondary % | Tertiary % |
-|-------------|------------|-----------|-------------|------------|
-| >10 loads/week | 3-4 carriers | 50-60% | 25-30% | 10-20% |
-| 5-10 loads/week | 3 carriers | 55-65% | 25-30% | 10-15% |
-| 2-5 loads/week | 2-3 carriers | 60-75% | 25-40% | — |
-| <2 loads/week | 2 carriers (or 1 + broker) | 70-80% | 20-30% | — |
-
-#### Tender Waterfall Logic
+Consumer electronics are the highest-value and most complex returns category. Serial numbers,
+firmware states, activation locks, and functional testing requirements add cost and time.
 
 ```
-1. Tender to Primary Carrier
-   → If accepted within 2 hours: assign
-   → If rejected or no response:
-
-2. Tender to Secondary Carrier
-   → If accepted within 1.5 hours: assign
-   → If rejected or no response:
-
-3. Tender to Tertiary Carrier
-   → If accepted within 1 hour: assign
-   → If rejected or no response:
-
-4. Move to Spot Procurement
-   → Post to carrier board or contact preferred spot carriers
-   → Set rate ceiling at tertiary contract rate + 15%
-   → If no coverage within 2 hours at ceiling: escalate to manager
+RECEIVE → Verify serial number matches RMA
+  ├── Mismatch → Flag for fraud review (swap fraud), HALT processing
+  └── Match → Visual inspection
+        ├── Grade A (no cosmetic defects, all accessories, original packaging)
+        │     └── Functional test (power on, screen, connectivity, battery health)
+        │           ├── Pass → Check activation lock / factory reset status
+        │           │     ├── Locked → Contact customer for unlock, hold 48 hrs
+        │           │     │     ├── Unlocked within 48 hrs → Restock as new
+        │           │     │     └── Not unlocked → Grade B (open box with disclaimer)
+        │           │     └── Clean → Restock as new (full margin recovery)
+        │           └── Fail → Route to refurbishment assessment
+        │                 ├── Refurb cost < 40% of refurb selling price → Refurbish
+        │                 ├── Refurb cost 40-60% → Liquidate as "for parts / not working"
+        │                 └── Refurb cost > 60% → Parts harvest or e-waste recycling
+        ├── Grade B (minor cosmetic wear, accessories complete, packaging damaged)
+        │     └── Functional test
+        │           ├── Pass → Repackage as "open box" or "renewed" (60-80% of retail)
+        │           └── Fail → Refurbishment assessment (same tree as above)
+        ├── Grade C (visible wear, scratches, missing non-essential accessories)
+        │     └── Functional test
+        │           ├── Pass → Sell through secondary channel at 30-50% of retail
+        │           └── Fail → Parts harvest if unit value > $100, else e-waste
+        └── Grade D (heavily damaged, non-functional, missing critical components)
+              └── Parts harvest if any component value > $15, else e-waste recycling
 ```
 
-#### Routing Guide Maintenance Cadence
+**Category-specific thresholds:**
+- Smartphones: Always verify IMEI against stolen device databases (GSMA) before restocking
+- Laptops: Battery health must be > 80% for Grade A restock; 60-80% triggers Grade B
+- Tablets: Check for MDM (mobile device management) profiles — enterprise tablets may have
+  remote-lock capability that surfaces post-sale
+- Headphones: Hygiene concern — all ear tips/pads replaced before resale ($2-8 per unit)
+- Smart home devices: Factory reset verified; linked account removal confirmed. A smart lock
+  that is still linked to a previous owner's account is unsellable and potentially a safety issue
 
-| Activity | Frequency | Owner |
-|----------|-----------|-------|
-| Review lane-level tender acceptance rates | Weekly | Transportation Analyst |
-| Adjust carrier allocation based on performance trends | Monthly | Transportation Manager |
-| Full routing guide audit (dead lanes, stale backups, rate alignment) | Quarterly | Director of Transportation |
-| Complete routing guide rebuild (RFP) | Annually or after major volume/network change | VP Supply Chain + Procurement |
+**Typical processing costs:**
+| Action | Cost per Unit | Time per Unit |
+|--------|--------------|---------------|
+| Visual inspection | $1.50-2.50 | 45-90 seconds |
+| Functional test (basic) | $3.00-5.00 | 2-4 minutes |
+| Functional test (full diagnostic) | $8.00-15.00 | 10-20 minutes |
+| Repackaging | $5.00-12.00 | 3-8 minutes |
+| Refurbishment (minor: screen clean, reset) | $15.00-30.00 | 15-30 minutes |
+| Refurbishment (moderate: component replacement) | $30.00-80.00 | 30-90 minutes |
+| Data wipe (NIST 800-88 compliant) | $5.00-10.00 | 5-15 minutes |
 
-### 2.3 Carrier Onboarding Process
+### 1.3 Apparel and Footwear
 
-A standardized onboarding process protects against compliance risk and sets performance
-expectations from day one.
+Apparel returns are high-volume, low-unit-value, and condition-sensitive. Odour, stains,
+and stretched fabric are the primary defects. Speed is critical because fashion depreciates
+rapidly — a trend item loses 10-20% of sellable value per month.
 
-#### Onboarding Checklist
+```
+RECEIVE → Scan RMA / order lookup
+  └── Visual inspection (30-60 seconds)
+        ├── Tags attached, no signs of wear
+        │     ├── Original packaging intact → Restock as new
+        │     └── Packaging damaged/missing → Repackage, restock as new (tag is key, not box)
+        ├── Tags removed but no signs of wear
+        │     └── UV light + odour check
+        │           ├── Clean → Restock as "like new" or outlet (80-90% of retail)
+        │           └── Traces detected → Grade C, route to launder/clean assessment
+        │                 ├── Cleaning cost < $5 and item value > $30 → Clean and restock as outlet
+        │                 └── Cleaning not viable or cost > value threshold → Liquidate by weight
+        ├── Visible wear, stains, or damage
+        │     ├── Premium brand (retail > $100) → Assess repair viability
+        │     │     ├── Repair cost < 20% of outlet price → Repair and sell through outlet
+        │     │     └── Repair not viable → Liquidate (never destroy premium apparel; brand resale exists)
+        │     └── Standard brand → Liquidate by weight ($0.50-2.00/lb) or textile recycling
+        └── Heavily damaged, soiled, or biohazard
+              └── Textile recycling or destroy (biohazard requires specific disposal)
+```
 
-| Step | Timeline | Owner | Verification Method |
-|------|----------|-------|-------------------|
-| FMCSA authority verification (active MC#, property authorization) | Day 1 | Compliance | SAFER website direct lookup |
-| Insurance verification ($1M+ auto liability, $100K cargo, workers comp) | Day 1 | Compliance | FMCSA Insurance tab + certificate of insurance on file |
-| Safety rating and CSA score review | Day 1 | Compliance | SAFER + CSA BASIC percentiles — flag if Unsafe Driving or HOS >75th percentile |
-| W-9 and payment setup | Days 1-3 | AP/Finance | IRS TIN matching |
-| Carrier agreement execution (rate confirmation template, accessorial schedule, insurance requirements, performance expectations) | Days 3-5 | Transportation Manager | Signed agreement on file |
-| TMS/EDI setup (210, 214, 990 transactions if applicable) | Days 5-10 | IT/Integration | Test transaction confirmation |
-| Initial rate confirmation for awarded lanes | Days 5-7 | Transportation Manager | Countersigned rate confirmation per lane |
-| 30-day trial loads (minimum 5 loads before full allocation) | Days 10-40 | Operations | Trial performance review at day 30 — OTD, communication, billing accuracy |
-| Quarterly compliance re-verification (ongoing) | Every 90 days | Compliance | Automated FMCSA/insurance monitoring via Highway, RMIS, or Carrier411 |
+**Apparel-specific considerations:**
+- Seasonal timing is everything: a winter coat returned in February can restock for next season,
+  but the carrying cost of 8 months of storage may exceed liquidation recovery. Decision point:
+  if storage cost > (expected recovery next season × probability of sale) - liquidation value now,
+  liquidate immediately.
+- Footwear: Check sole wear. A shoe worn on carpet for 5 minutes is different from one worn
+  on pavement. Sole scuffing = Grade C minimum. Check for orthotics left inside.
+- Swimwear and intimate apparel: Once hygienic liner is removed, non-returnable per health code
+  in most jurisdictions. If returned, destroy — do not restock or liquidate.
+- Designer/luxury: Authenticate before accepting. Counterfeits in the return stream are
+  increasing. Compare serial numbers, stitching quality, hardware weight against known
+  genuine samples.
 
-### 2.4 Carrier Exit Process
+### 1.4 Home, Furniture, and Large Goods
 
-Exiting a carrier requires planning to avoid service disruption on lanes they currently serve.
+Returns of bulky items are expensive — return shipping alone can be $50-200+. The disposition
+decision often happens before the item physically returns.
 
-#### Decision: Immediate vs. Managed Exit
+```
+CUSTOMER INITIATES RETURN →
+  ├── Item value < return shipping cost × 2.5
+  │     └── Offer returnless refund (customer keeps item, full refund)
+  │           Cost justification: returnless refund costs $X (product value).
+  │           Processing the return costs $X (product) + $Y (shipping) + $Z (processing).
+  │           If Y + Z > 40% of X, returnless is cheaper.
+  ├── Item value > threshold AND item is in original packaging
+  │     └── Schedule carrier pickup → Receive → Inspect
+  │           ├── Grade A → Restock (furniture typically restock at 85-95% due to assembly/box condition)
+  │           ├── Grade B → Sell as "open box" in-store (avoid re-shipping; sell from nearest location)
+  │           ├── Grade C → Donate locally (shipping destroyed items is negative ROI)
+  │           └── Grade D → Local disposal (donation or recycling based on materials)
+  └── Item is assembled
+        └── Generally non-returnable once assembled (policy). Exceptions:
+              ├── Defective → Offer replacement parts first, full return if unfixable
+              ├── Missing parts on arrival → Ship missing parts (cheaper than full return)
+              └── Customer insists → Accept but apply 25% restocking fee to cover disassembly/repackaging
+```
 
-| Scenario | Exit Type | Timeline |
-|----------|-----------|----------|
-| FMCSA authority revoked or insurance lapsed | Immediate — stop tendering now | 0 days |
-| Confirmed double-brokering | Immediate — stop tendering, document evidence | 0 days |
-| Unsatisfactory safety rating | Immediate — stop tendering | 0 days |
-| Corrective action plan failed (service metrics) | Managed — transition volume over 30-60 days | 30-60 days |
-| Rate renegotiation failed (carrier above market) | Managed — transition after RFP award | 60-90 days |
-| Strategic portfolio simplification (too many carriers) | Managed — transition volume at next contract renewal | 90-120 days |
+### 1.5 Health, Beauty, and Personal Care
 
-#### Managed Exit Steps
+Regulatory constraints dominate this category. Once opened, most health and beauty products cannot
+be legally resold due to FDA and state health department regulations.
 
-1. **Identify replacement capacity** — ensure backup carriers on every lane the exiting carrier serves can absorb the volume. Run test loads if backups haven't been used in 90+ days.
-2. **Communicate transparently** — tell the carrier why. "Your OTD has been below 85% for the last quarter despite our corrective action plan. We need to shift this volume to a carrier that can meet our service requirements." Burning bridges is unnecessary — carriers improve, get acquired, or re-enter your network in future cycles.
-3. **Transition volume gradually** — reduce allocation by 25% per week over 4 weeks. Abrupt volume loss can damage the carrier's operations (especially small carriers who built capacity around your freight).
-4. **Settle outstanding claims and invoices** — ensure all open claims are filed and all invoices are paid or disputed before the relationship goes dormant. Unresolved financial items turn a professional exit into a adversarial one.
-5. **Retain the carrier record** — do not delete the carrier from your systems. Document exit reasons, performance history, and corrective actions. If the carrier improves or changes ownership, you may onboard them again in 12-24 months.
+```
+RECEIVE → Seal integrity check
+  ├── Sealed / unopened
+  │     ├── Expiration date > 6 months out → Restock as new
+  │     ├── Expiration 3-6 months → Restock with markdown or outlet
+  │     └── Expiration < 3 months → Donate (tax benefit > markdown recovery)
+  ├── Opened but appears unused (seal broken, product visually intact)
+  │     └── DESTROY. Cannot verify non-contamination. No restocking of opened health/beauty.
+  │           Exception: Hard goods (hair dryers, electric razors) → treat as electronics tree
+  └── Used
+        └── DESTROY. Biohazard disposal if applicable (used cosmetics applicators, skincare).
+```
+
+**Special cases:**
+- Prescription items: Cannot accept return under any circumstances (most states). Direct
+  customer to pharmacy or manufacturer disposal programme.
+- Supplements/vitamins: Same as cosmetics — once opened, destroy. Sealed returns restock
+  only with lot number verification.
+- Sunscreen: Regulated as OTC drug by FDA. Opened sunscreen is destroyed. Expired sunscreen
+  (even sealed) is destroyed — never sell expired OTC.
+
+### 1.6 Books, Media, and Software
+
+High restock rate, low processing cost. The primary fraud vector is digital content extraction
+(reading/ripping then returning).
+
+```
+RECEIVE → Condition check
+  ├── New condition (no creasing, bending, markings)
+  │     └── Restock as new. Media: verify disc is present and matches case.
+  ├── Minor wear (slight cover bend, shelf wear)
+  │     └── Restock at minor discount or sell through marketplace as "very good"
+  ├── Moderate wear (highlighting, writing, water damage)
+  │     └── Liquidate through bulk book buyers ($0.10-0.50 per book) or donate
+  └── Software / digital media
+        ├── If activation key is unredeemed → Restock
+        ├── If key is redeemed → Cannot resell. Write off. Pursue refund from publisher if within terms.
+        └── Physical media with digital code (game + download) → Sell disc only at reduced price
+```
 
 ---
 
-## 3. RFP Execution Framework
+## 2. Fraud Detection Scoring Model
 
-### 3.1 RFP Timeline
+### 2.1 Scoring Architecture
 
-| Phase | Duration | Activities |
-|-------|----------|-----------|
-| 1 — Pre-RFP Analysis | Weeks 1-2 | Analyze 12 months of shipment data, identify lanes for bid, benchmark current rates against DAT/Greenscreens, set cost and service targets, define evaluation criteria and weightings |
-| 2 — RFP Development | Weeks 3-4 | Build lane-level bid package with volume, equipment, and service requirements. Define accessorial schedule, insurance minimums, and contract terms. Prepare carrier communication and Q&A timeline |
-| 3 — Carrier Outreach | Week 5 | Distribute RFP to incumbent carriers + 5-10 prospective carriers identified through market research or peer referrals. Allow 2-3 weeks for bid submission |
-| 4 — Bid Collection | Weeks 5-7 | Answer carrier questions (standardize responses via Q&A document shared with all bidders). Remind non-respondents at the halfway mark |
-| 5 — Bid Analysis | Weeks 8-9 | Score bids using weighted criteria (see §3.2). Model total cost per lane. Rank carriers per lane. Identify negotiation targets (carriers close to award threshold) |
-| 6 — Negotiation | Weeks 9-10 | Final-round negotiation with top 2-3 carriers per lane. Focus on lanes where top bids are within 5% of each other — these are negotiable. Do not renegotiate with the low bidder on lanes where they're already 10%+ below the field |
-| 7 — Award | Week 11 | Notify winning carriers with lane awards and effective dates. Notify losing carriers with feedback (if they ask). Begin rate confirmation process |
-| 8 — Implementation | Weeks 11-12 | Load new rates in TMS. Update routing guide. Run 2-week parallel period with old and new guides. Resolve any issues before full cutover |
+The fraud scoring model assigns points based on observable signals at the time of return
+initiation (pre-receipt signals) and at the time of physical inspection (post-receipt
+signals). The two scores are summed for a composite score.
 
-### 3.2 Bid Evaluation Scoring
+**Thresholds:**
+| Composite Score | Action |
+|----------------|--------|
+| 0-30 | Process normally. No additional review. |
+| 31-50 | Flag for passive monitoring. Process refund but add customer to watch list for 90 days. |
+| 51-64 | Enhanced inspection. Hold refund until physical inspection is complete and matches RMA description. |
+| 65-79 | Supervisor review. Hold refund. Detailed inspection with photo documentation. Supervisor approves or escalates. |
+| 80-100 | Fraud review team. Refund on hold. Customer contacted for "verification" (never say "fraud"). LP notified. |
 
-#### Criteria Weighting
+### 2.2 Pre-Receipt Signals (scored at return initiation)
 
-| Criterion | Weight | Data Source | Scoring Method |
-|-----------|--------|-------------|---------------|
-| Rate competitiveness | 40% | Bid response | Normalize to 100-point scale where lowest total cost (linehaul + modeled FSC + expected accessorials) = 100, and each 1% above lowest = -3 points |
-| Service history / OTD | 25% | Carrier scorecard (for incumbents) or reference checks (for new carriers) | 100 points for ≥96% OTD, 80 for 93-95%, 60 for 90-92%, 40 for 85-89%, 0 for <85% |
-| Capacity commitment | 20% | Bid response (stated tender acceptance commitment, equipment availability, driver count on the lane) | 100 points for ≥95% acceptance commitment with driver count evidence, scaled down based on commitment level and supporting evidence |
-| Operational fit | 15% | Bid response + due diligence | Technology integration (EDI/API), FMCSA compliance score, driver domicile proximity, equipment match, prior relationship quality |
+| Signal | Points | Logic |
+|--------|--------|-------|
+| Customer return rate > 30% (rolling 12 months, ≥ 5 orders) | +15 | High return rate alone isn't fraud, but it is a risk multiplier. Exclude exchanges from rate calculation. |
+| Return rate > 50% | +25 | Replaces the +15 above. At this rate, the customer is almost certainly bracket-shopping or abusing policy. |
+| Return initiated < 48 hours after delivery confirmation | +5 | Could be legitimate (wrong item, didn't match description) or bracket shopping. Mild signal. |
+| Return reason is "defective" but product category has < 2% defect rate | +10 | "Defective" is used to avoid restocking fees. True defect claims on low-defect products are suspicious. |
+| Return reason changed between online initiation and customer service contact | +10 | Inconsistency suggests the customer is constructing a narrative. |
+| Customer account age < 30 days | +10 | New accounts used for return fraud or testing fraud viability. |
+| Multiple returns in same week (3+) | +10 | Cumulative with return rate signal. Suggests bracket shopping or wardrobing batch. |
+| Return from an address different than the original shipping address | +10 | Excludes gift returns (flagged as gift at order). Otherwise indicates potential organised activity. |
+| Item is in a high-shrink category (electronics, designer, cosmetics) | +5 | These categories have higher fraud incidence. Mild base signal. |
+| No-receipt or no-order-match return | +15 | Receipt fraud is the primary risk vector. Match to payment method or loyalty ID. |
+| Order was placed with a promotion/coupon > 30% off | +5 | Price-arbitrage returns are more common on heavily discounted purchases. |
+| Customer has previously been flagged for fraud review (any outcome) | +15 | Prior flags, even if resolved as legitimate, indicate a pattern worth monitoring. |
 
-#### Example Scoring — Lane CHI-DAL (5 loads/week)
+### 2.3 Post-Receipt Signals (scored during physical inspection)
+
+| Signal | Points | Logic |
+|--------|--------|-------|
+| Serial number mismatch (does not match the unit sold to this customer) | +40 | Near-certain swap fraud. Verify against order record before escalating — packing errors at fulfilment can cause legitimate mismatches. |
+| Product weight differs > 5% from expected for SKU | +25 | Indicates missing components, swap with lighter/cheaper item, or empty packaging. Weigh before opening. |
+| IMEI/MEID on returned device doesn't match sold device | +40 | Definitive swap fraud for mobile devices. Cross-reference IMEI from order with IMEI on returned device. |
+| Product shows wear inconsistent with stated return reason | +15 | "Changed my mind" return on a laptop with 200 battery cycles suggests extended use. |
+| Tags removed on apparel/footwear with "didn't fit" reason | +10 | Tags removed is consistent with wearing, not just trying on. |
+| Cosmetic traces on apparel (makeup, deodorant, perfume) | +15 | Wardrobing indicator. UV light reveals traces invisible to naked eye. |
+| Packaging has been repacked (tape over tape, non-original inner packaging) | +10 | Could indicate swap (customer repacked a different item) or simply customer repackaging for return. Context-dependent. |
+| Security/RFID tag removed | +20 | Tags that are not customer-removable (hidden tags, sewn-in RFID) should still be present. Removal suggests the item was worn/used in a retail environment. |
+| Product firmware/software shows usage history inconsistent with claim | +15 | Laptop claiming "unopened" but with 6 months of OS updates installed. |
+| Multiple units of same SKU returned (3+) in single return | +10 | Could be legitimate (sizing across colours) or reseller return. Check original order for bulk discount. |
+
+### 2.4 Score Adjustments and Overrides
+
+| Condition | Adjustment |
+|-----------|-----------|
+| Customer lifetime value > $10,000 and net LTV positive | -15 points (floor at 0) |
+| Customer is a verified loyalty programme member (2+ years) | -10 points |
+| Return is an exchange (not refund) | -10 points |
+| Return reason is verified fulfilment error (wrong item shipped) | Set score to 0, process immediately |
+| Return was pre-approved by customer service with case notes | -10 points |
+| Customer has filed a chargeback simultaneously with this return | +20 points (escalate regardless of score) |
+
+### 2.5 False Positive Management
+
+False positives destroy customer relationships. Every customer flagged by the fraud scoring
+system who turns out to be legitimate represents a risk of customer attrition. Manage through:
+
+1. **Never communicate "fraud" to the customer.** Use neutral language: "additional processing
+   time," "verification of your return," "quality review."
+2. **Time-box the review.** Flagged returns must be resolved within 5 business days. If the
+   review cannot conclusively determine fraud within 5 days, process the refund. The cost
+   of a false positive held for 3 weeks exceeds the cost of most fraudulent returns.
+3. **Track false positive rate monthly.** Target: < 3% of total returns flagged are
+   confirmed false positives. If rate exceeds 5%, recalibrate the scoring model.
+4. **Feedback loop:** Every fraud review outcome (confirmed fraud, confirmed legitimate,
+   inconclusive) feeds back into the scoring model calibration. Signals that generate
+   high false-positive rates have their point values reduced.
+
+---
+
+## 3. Vendor Recovery Framework
+
+### 3.1 Return-to-Vendor (RTV) Process
+
+RTV is the primary mechanism for recovering costs on defective products. The process:
 
 ```
-                Rate (40%)  Service (25%)  Capacity (20%)  Ops Fit (15%)  Total
-Carrier A:     85 × 0.40   95 × 0.25      90 × 0.20       80 × 0.15    = 88.75
-Carrier B:     100 × 0.40  70 × 0.25      85 × 0.20       75 × 0.15    = 86.75
-Carrier C:     92 × 0.40   90 × 0.25      80 × 0.20       90 × 0.15    = 89.10
-
-Award: Carrier C as primary (89.10), Carrier A as secondary (88.75).
-Carrier B has lowest rate but weakest service — appropriate as tertiary.
+Identify RTV-eligible unit (defective, vendor-caused quality issue, mispick at vendor DC)
+  │
+  ├── Check vendor agreement for RTV terms
+  │     ├── RTV window: Typically 90 days from retailer receipt of return (not customer purchase date)
+  │     ├── Minimum shipment value: Usually $200-500 per RTV shipment
+  │     ├── Documentation requirements: Varies by vendor (photos, defect codes, customer complaint data)
+  │     └── RTV authorisation: Some vendors require pre-approval; others accept "open RTV" under agreement
+  │
+  ├── Accumulate RTV-eligible units by vendor
+  │     ├── Stage in designated RTV area (separate from general returns inventory)
+  │     ├── Track aging — units approaching 90-day window need priority shipment
+  │     └── Batch by vendor to meet minimum shipment thresholds
+  │
+  ├── Obtain RTV authorisation (if required)
+  │     ├── Submit RTV request with: SKU, quantity, defect description, photos, customer return rate data
+  │     └── Vendor has 5-10 business days to approve/deny (per most vendor agreements)
+  │
+  ├── Ship to vendor return facility
+  │     ├── Use vendor-provided shipping label (if applicable — vendor pays)
+  │     ├── If retailer pays shipping: deduct from credit claim or use lowest-cost carrier
+  │     └── Track shipment and confirm delivery at vendor facility
+  │
+  └── Track credit issuance
+        ├── Vendor credit should appear within 30-45 days of vendor receipt
+        ├── If no credit at 30 days: first follow-up (email to vendor returns dept)
+        ├── If no credit at 45 days: escalate to vendor account manager
+        ├── If no credit at 60 days: debit memo against next PO (per vendor agreement terms)
+        └── If vendor disputes: provide defect documentation as evidence. Escalate to vendor management.
 ```
 
-### 3.3 Incumbent vs. New Carrier Evaluation
+### 3.2 Defect Rate Monitoring and Claims
 
-Incumbents have data; new carriers have promises. Adjust evaluation accordingly:
+Beyond individual RTV, monitor defect rates at the SKU level to identify systemic quality
+issues that trigger formal defect claims:
 
-| Factor | Incumbent | New Carrier |
+| Defect Rate (per SKU, rolling 90 days) | Action |
+|----------------------------------------|--------|
+| < 2% | Normal. Process individual RTVs. No escalation. |
+| 2-5% | Alert vendor management. Request root cause analysis from vendor. Continue selling but monitor weekly. |
+| 5-8% | Formal quality complaint. Demand corrective action plan within 14 days. Consider pull from active sales pending vendor response. |
+| 8-15% | Pull from active sales. Formal defect claim for all returns above the 2% baseline. Negotiate credit or replacement. |
+| > 15% | Full stop-sale. Vendor compliance violation. Chargebacks for all returns + lost margin + customer service costs. Consider vendor termination. |
+
+**Defect claim calculation:**
+```
+Total returns for SKU in period: 500 units
+Expected baseline return rate (non-defect): 8% of units sold (industry avg for category)
+Units sold: 4,000
+Expected returns: 320
+Excess returns attributable to defect: 500 - 320 = 180 units
+Claim = 180 × (wholesale cost + inbound freight per unit + return processing cost per unit)
+       = 180 × ($24.00 + $1.80 + $7.50)
+       = 180 × $33.30
+       = $5,994.00
+```
+
+Add consequential costs if the defect caused customer service escalations, negative reviews
+that required response, or marketplace listing suppression.
+
+### 3.3 Vendor Chargeback Schedule
+
+For vendor-caused issues beyond defects (packaging failures, mislabelling, wrong items shipped
+from vendor DC), apply chargebacks per the vendor compliance programme:
+
+| Violation | Chargeback | Notes |
+|-----------|-----------|-------|
+| Wrong item shipped from vendor DC | 100% of product cost + return shipping + $25 processing fee | Requires photo evidence of received vs ordered |
+| Mislabelled product (UPC doesn't match contents) | $50 per incident + product cost if unsellable | Creates inventory accuracy issues downstream |
+| Packaging failure (product damaged due to inadequate packaging) | 100% of product cost + return processing | Requires photos of packaging condition at receipt |
+| Missing components (accessory, manual, warranty card) | Cost of sourcing replacement component + $10 processing | If component unavailable, full product cost |
+| Counterfeit or unauthorised product | 300% of product cost + $500 penalty per incident | Zero tolerance. Notify brand protection. |
+| Late shipment from vendor causing customer-facing delay | Customer credit issued + $15 processing | Must document customer complaint and credit |
+| Incorrect hazmat/regulatory documentation | $250 per incident + cost of regulatory remediation | Regulatory liability makes this non-negotiable |
+
+### 3.4 Vendor Recovery ROI Model
+
+Not all vendor recovery is worth pursuing. The ROI model:
+
+```
+Recovery ROI = (Expected recovery - Recovery cost) / Recovery cost
+
+Where:
+  Expected recovery = Claim amount × Collection probability
+  Recovery cost = Labour (documentation, communication, follow-up) + Shipping (if RTV) + Relationship cost
+
+Labour cost estimates:
+  - Simple RTV with existing authorisation: $15-25 per batch
+  - Defect claim requiring documentation assembly: $75-150 per claim
+  - Disputed claim requiring escalation and negotiation: $200-500 per claim
+
+Collection probability by vendor tier:
+  - Tier 1 (top 20 vendors, strong relationship): 85-95%
+  - Tier 2 (mid-tier, established relationship): 65-80%
+  - Tier 3 (small/new vendors): 40-60%
+  - International vendors (no US entity): 25-45%
+```
+
+**Decision matrix:**
+| Claim Amount | Tier 1 Vendor | Tier 2 Vendor | Tier 3 Vendor | International |
+|-------------|---------------|---------------|---------------|---------------|
+| < $100 | Offset against next PO | Offset against next PO | Write off | Write off |
+| $100-500 | Batch RTV | Batch RTV | Batch if > $200 total | Write off, note for contract |
+| $500-2,000 | Standard RTV/claim | Standard claim | Standard claim with escalation plan | Claim if > $1,000 |
+| $2,000-10,000 | Standard claim | Standard claim + account mgr | Account mgr + formal notice | Pursue with local agent if > $5,000 |
+| > $10,000 | VP-level engagement | VP-level + legal review | Legal review | Legal counsel in vendor's jurisdiction |
+
+---
+
+## 4. Return Policy Exception Matrix
+
+### 4.1 Exception Decision Framework
+
+When a return falls outside standard policy, the decision to grant an exception depends on
+a structured evaluation, not individual judgment calls. This matrix standardises the
+exception decision.
+
+**Step 1: Is the exception request covered by an automatic override?**
+
+| Condition | Action | No Further Analysis Needed |
+|-----------|--------|--------------------------|
+| Product is defective (verified or reasonably claimed) | Accept return, full refund, no restocking fee | Yes |
+| Fulfilment error (wrong item shipped, wrong quantity) | Accept return, full refund, prepaid return label | Yes |
+| Product is subject to active recall | Route to recall programme (not returns) | Yes |
+| Customer is in top 5% by LTV and request is first exception in 12 months | Grant exception, standard refund | Yes |
+| State or federal law requires acceptance (lemon law, cooling-off period) | Comply with applicable law | Yes |
+
+**Step 2: If not an automatic override, score the exception request:**
+
+| Factor | Score Range | Description |
 |--------|-----------|-------------|
-| Service history | Use actual OTD, claims, tender acceptance from your data | Use carrier's reported statistics + 2-3 reference checks from similarly sized shippers |
-| Rate credibility | High — they know the lane and are pricing from experience | Moderate — new carriers may under-bid to win then renegotiate after award. Discount new-carrier bids by 3-5% for risk |
-| Implementation risk | Low — already in your systems, familiar with your operations | Moderate — onboarding takes 2-3 weeks, first-month performance often lags |
-| Competitive tension value | Moderate — they know you know their performance | High — new entrants create competitive pressure that benefits your entire portfolio |
+| Days past policy window | 1-30 days: +2 / 31-60 days: +5 / 61-90 days: +8 / >90 days: +12 | How far outside the standard window |
+| Product condition at return | Grade A: 0 / Grade B: +2 / Grade C: +5 / Grade D: +10 | Worse condition = higher cost of exception |
+| Customer LTV | Top 20%: -5 / Middle 60%: 0 / Bottom 20%: +3 | Valuable customers get more latitude |
+| Return reason credibility | Compelling story with evidence: -3 / Plausible: 0 / Weak: +5 | "My house flooded" with photos vs "I forgot" |
+| Precedent risk | Private resolution: 0 / Customer mentioned social media: +5 / Customer has large following: +8 | Public exceptions become policy expectations |
+| Product restockability | Restockable as new: -3 / Open box: 0 / Liquidation: +3 / Destroy: +5 | Restockable items cost less to accept |
 
-### 3.4 Post-RFP Rate Lock and Market Movement
+**Step 3: Interpret the exception score:**
 
-Your RFP award locks rates for 12 months (typical). But the market moves. Build
-these protections into the contract:
+| Score | Decision | Authority Level |
+|-------|----------|----------------|
+| < 0 | Grant exception. Cost is minimal, customer value is high. | Returns associate |
+| 0-5 | Grant exception with standard refund. | Team lead |
+| 6-10 | Grant as store credit (not original payment refund). | Team lead |
+| 11-15 | Partial credit (50-75% of purchase price) as store credit. | Returns manager |
+| 16-20 | Deny with empathetic explanation and alternative offer (exchange, discount on next purchase). | Returns manager |
+| > 20 | Deny. Offer to connect with manufacturer warranty if applicable. | Returns manager |
 
-- **Market-based reopener clause:** If DAT contract lane average moves >15% from the awarded rate for 60+ consecutive days, either party may request a rate review. This protects you in a softening market and protects the carrier in a tightening market.
-- **Volume band pricing:** If your actual volume on a lane falls below 75% or exceeds 125% of the RFP-stated volume, rates are subject to renegotiation. This prevents you from losing volume and still paying volume-discounted rates, or from flooding a carrier with unanticipated volume at rates that don't cover their incremental costs.
-- **Annual escalator option:** For multi-year contracts, build in a pre-agreed escalator (typically 2-4% annually) tied to a published index (PPI-Truck Transportation, DAT National Average). This avoids the disruption of an annual RFP while keeping rates aligned with costs.
+### 4.2 Common Exception Scenarios with Recommended Resolutions
 
----
-
-## 4. Contract vs. Spot Market Decision Framework
-
-### 4.1 Decision Matrix
-
-| Condition | Recommendation | Rationale |
-|-----------|---------------|-----------|
-| Lane volume >3 loads/week, consistent year-round | Contract | Carrier will invest in dedicated capacity for predictable volume |
-| Lane volume 1-3 loads/week, seasonal | Contract for peak months, spot for off-peak | Avoids paying contract rates during low-demand months |
-| Lane volume <1 load/week, unpredictable | Spot or broker relationship | Carriers won't commit capacity to inconsistent volume; contract rates will be inflated to cover utilization risk |
-| Spot rates are >15% below contract rate for 60+ days | Move 20-30% of volume to spot | Market has moved significantly — capture savings while maintaining contract relationship |
-| Spot rates are >15% above contract rate | Stay on contract, honor volume commitments | This is when contract value materializes — your carriers are holding rates below market for you. Reward their commitment by giving them your full volume |
-| Customer requires guaranteed transit time | Contract with service-level agreement | Spot carriers have no SLA obligation — you can't guarantee what you can't control |
-| Lane serves a production line or retail replenishment | Contract with primary and secondary carriers | Risk of spot market non-coverage is unacceptable for critical supply chains |
-| New lane with unknown volume pattern | Spot for 60-90 days, then evaluate | Gather data before committing to a contract rate that may not reflect actual demand |
-
-### 4.2 Spot Market Best Practices
-
-When procuring on the spot market:
-
-- **Set a rate ceiling** before posting. Use your tertiary contract rate + 15% as the maximum. Anything above that threshold requires manager approval.
-- **Vet the carrier** even for single loads. At minimum: FMCSA authority check, insurance verification, Carrier411 or Highway check for complaints. A 60-second screening prevents catastrophic outcomes (uninsured carrier, double-brokered load, stolen freight).
-- **Demand rate confirmation** before the truck arrives. Verbal agreements on spot loads are unenforceable. Get the rate confirmation signed with all accessorials, FSC, and detention terms specified.
-- **Track spot premium** meticulously. Report spot vs. contract spread weekly by lane. If any lane consistently shows >20% spot premium, your routing guide on that lane needs attention.
+| Scenario | Typical Score | Recommended Resolution |
+|----------|--------------|----------------------|
+| 5 days past window, Grade A, loyal customer | -3 | Full refund to original payment |
+| 45 days past window, Grade B, average customer | +7 | Store credit for purchase price |
+| 90 days past window, Grade C, low-value customer | +16 | Deny, offer 15% discount on next purchase |
+| 10 days past window, Grade A, customer cited family emergency | -1 | Full refund to original payment |
+| Within window, Grade C, customer claims defect but inspection shows user damage | +10 | Store credit at 50% (goodwill), document for fraud scoring |
+| 60 days past window, brand-new customer, first order | +13 | Partial credit (50%), welcome them back with incentive |
 
 ---
 
-## 5. Carrier Onboarding and Offboarding Decision Trees
+## 5. Grading Standards by Product Category
 
-### 5.1 Onboarding Decision Tree
+### 5.1 Universal Grading Criteria
 
-```
-New carrier candidate identified
-│
-├─ FMCSA authority check
-│  ├─ Authority inactive/revoked → REJECT (do not proceed)
-│  ├─ Authority <6 months old → PROCEED WITH CAUTION (new entrant risk)
-│  └─ Authority active, >12 months → PROCEED
-│
-├─ Insurance verification
-│  ├─ Auto liability <$1M → REJECT (below your minimum)
-│  ├─ Cargo insurance <$100K → NEGOTIATE (require $100K minimum)
-│  └─ Meets all minimums → PROCEED
-│
-├─ Safety assessment
-│  ├─ FMCSA Unsatisfactory rating → REJECT
-│  ├─ CSA BASIC >90th percentile on Unsafe Driving → REJECT
-│  ├─ CSA BASIC >75th percentile on any BASIC → FLAG for risk review
-│  └─ CSA acceptable → PROCEED
-│
-├─ Financial health check
-│  ├─ Broker bond revoked or reduced → REJECT (if broker)
-│  ├─ Recent insurance underwriter changes (3+ in 12 months) → FLAG
-│  ├─ Driver complaints on Carrier411 re: pay → FLAG for monitoring
-│  └─ No red flags → PROCEED
-│
-├─ Operational fit
-│  ├─ No EDI/API capability and your volume requires it → NEGOTIATE timeline
-│  ├─ Equipment doesn't match requirements → REJECT for this lane
-│  └─ Operational fit confirmed → PROCEED
-│
-└─ ONBOARD: Execute carrier agreement, set up in TMS, run trial loads
-```
+All categories share these baseline grade definitions. Category-specific addenda
+follow in §5.2.
 
-### 5.2 Offboarding Decision Tree
+#### Grade A — Like New
+- Zero signs of use beyond initial unboxing
+- All original accessories, manuals, and packaging materials present
+- Original packaging in good condition (minor shipping wear acceptable)
+- Passes all applicable functional and safety tests
+- Can be restocked and sold as new without any additional processing beyond re-shelving
 
-```
-Carrier performance or compliance concern identified
-│
-├─ Compliance failure (authority, insurance, safety)
-│  ├─ Authority revoked → IMMEDIATE EXIT (stop tendering today)
-│  ├─ Insurance lapsed → IMMEDIATE SUSPENSION (reinstate if corrected in 48 hrs)
-│  ├─ Unsatisfactory safety rating → IMMEDIATE EXIT
-│  └─ CSA scores worsened into >90th percentile → 30-DAY REVIEW with carrier
-│
-├─ Service performance failure
-│  ├─ OTD <85% for 60 days
-│  │  ├─ First occurrence → CORRECTIVE ACTION PLAN (60-day timeline)
-│  │  └─ Second occurrence after CAP → MANAGED EXIT (30-60 days)
-│  │
-│  ├─ Tender acceptance <70% for 30 days
-│  │  ├─ Carrier communicating, rate issue → RENEGOTIATE
-│  │  └─ Carrier non-responsive → MANAGED EXIT (30 days)
-│  │
-│  └─ Claims ratio >2% for 90 days → CORRECTIVE ACTION PLAN
-│
-├─ Integrity failure
-│  ├─ Double-brokering confirmed → IMMEDIATE EXIT + document for industry
-│  ├─ Insurance fraud (forged certificate) → IMMEDIATE EXIT + report to FMCSA
-│  └─ Systematic overbilling (>5% overcharge pattern) → CORRECTIVE ACTION, exit if not resolved in 30 days
-│
-└─ Strategic portfolio decision
-   ├─ Carrier redundant (consolidating) → MANAGED EXIT at contract renewal
-   └─ Carrier non-competitive on rate → INCLUDE IN NEXT RFP (give them a chance to compete)
-```
+#### Grade B — Good / Open Box
+- Minor cosmetic imperfections (light surface scratches, small scuffs) that do not affect function
+- Original packaging may be damaged, opened, or missing outer sleeve/shrink wrap
+- All essential accessories present (charger, main cable); non-essential items (stickers, pamphlets) may be missing
+- Fully functional — passes all applicable tests
+- Requires repackaging or "open box" labelling before resale
+
+#### Grade C — Fair
+- Visible cosmetic wear, scratches, dents, or staining that are noticeable at arm's length
+- Missing accessories that affect the completeness of the product (but not its core function)
+- Functional but may have minor performance degradation (battery at 60-80%, worn but operational buttons)
+- Not suitable for primary retail channel — routes to outlet, marketplace, or liquidation
+- May be viable for refurbishment if cost justifies it
+
+#### Grade D — Salvage / Parts
+- Non-functional, heavily damaged, or missing critical components that render the product unusable
+- Structural damage (cracked screens, bent frames, water damage indicators triggered)
+- May have value for parts harvesting or materials recovery
+- Routes to parts extraction, recycling, or destruction
+
+### 5.2 Category-Specific Grading Addenda
+
+**Consumer Electronics:**
+- Grade A additional requirement: battery health > 80% of design capacity (measurable via diagnostic)
+- Grade B threshold: battery 60-80%, cosmetic scratches visible only under direct light
+- Functional test required for all grades: power on, display, connectivity (WiFi/Bluetooth/cellular), speakers, cameras, ports
+- Data wipe verification mandatory before any resale disposition
+
+**Apparel:**
+- Grade A: tags attached (original retail tags, not just care labels)
+- Grade B: tags removed, but no wear indicators; passes UV and odour check
+- Grade C: visible wear, minor staining treatable with professional cleaning, or slight fabric stretching
+- Grade-reducing odours: tobacco smoke, pet odour, heavy fragrance, body odour
+- Automatic Grade D: mould, mildew, pest contamination
+
+**Footwear:**
+- Sole inspection is primary grading factor: unworn soles = Grade A, indoor-only wear marks = Grade B, outdoor wear = Grade C
+- Grade B requires: no toe box creasing deeper than 2mm, no heel counter collapse
+- Include insole inspection: customer orthotics must be removed, original insole must be present
+
+**Home Goods / Small Appliances:**
+- Grade A: unused, all packaging foam/wrapping in place
+- Functional test: operate through one full cycle (coffee maker: brew cycle, vacuum: run for 60 seconds, blender: blend ice test)
+- Missing filters, bags, or consumable accessories: Grade B (replaceable at $3-10 cost)
+- Cosmetic damage on surfaces visible during normal use: Grade C
 
 ---
 
-## 6. Market Cycle Positioning
+## 6. Liquidation Channel Selection
 
-### 6.1 Cycle Identification Framework
+### 6.1 Channel Overview
 
-The freight market follows a pattern of loosening and tightening that repeats every
-2-3 years. Identifying where you are in the cycle determines your negotiation stance,
-contract strategy, and portfolio decisions.
+When product is routed to liquidation, selecting the right channel significantly affects
+recovery rates. The wrong channel can mean the difference between 20% recovery and 5%.
 
-#### Leading Indicators (Signal Direction 3-6 Months Ahead)
+| Channel | Best For | Typical Recovery (% of retail) | Fees | Min Lot Size | Speed to Cash |
+|---------|----------|-------------------------------|------|-------------|---------------|
+| B-Stock (owned auctions) | Electronics, home goods | 12-25% | 10-15% of sale | 1 pallet | 2-4 weeks |
+| Direct Liquidation | Mixed general merchandise | 8-18% | 15-20% of sale | 1 pallet | 2-6 weeks |
+| Bulq (owned by Optoro) | Small lots, mixed goods | 10-20% | Built into marketplace | 1 box (small lots) | 1-3 weeks |
+| Regional liquidators | Bulky/heavy items, furniture | 5-15% | Negotiated | Varies | 1-4 weeks |
+| Wholesale to dollar stores | Low-value general merchandise | 3-8% (often per-pound) | None (buy outright) | Truckload preferred | Immediate |
+| Online marketplace (eBay, Amazon Warehouse) | Individually valuable items ($50+) | 25-50% | 12-15% + shipping | Single unit | 1-8 weeks |
+| Charity donation | Items not worth liquidating, brand-sensitive | $0 (tax deduction at FMV) | None | No minimum | Immediate |
 
-| Indicator | Source | Shipper-Favorable Signal | Carrier-Favorable Signal |
-|-----------|--------|------------------------|------------------------|
-| Class 8 truck orders | ACT Research, FTR | Rising (new capacity entering) | Falling (capacity leaving or not being replaced) |
-| FMCSA new authority applications | FMCSA data | Rising (new carriers entering) | Falling (fewer new entrants, possibly exits increasing) |
-| Diesel price trend | DOE | Falling (lowers carrier costs, reduces FSC) | Rising sharply (squeezes small carriers, may cause exits) |
-| Manufacturing PMI | ISM | <50 (contraction, less freight demand) | >55 (expansion, freight demand growing) |
-| Retail inventory-to-sales ratio | Census Bureau | Rising (retailers overstocked, less reorder freight) | Falling (retailers restocking, generating freight demand) |
+### 6.2 Channel Selection Decision Tree
 
-#### Coincident Indicators (Confirm Current Position)
+```
+Is the individual unit value > $50?
+  ├── Yes → Is the item in Grade B or better condition?
+  │     ├── Yes → Sell individually on marketplace (eBay, Amazon Warehouse). Highest recovery.
+  │     └── No → Is the brand premium/recognisable?
+  │           ├── Yes → Auction on B-Stock (brand buyers pay premium). Recovery 15-25%.
+  │           └── No → Direct Liquidation or regional liquidator. Recovery 8-15%.
+  └── No → Is there a full pallet of same or similar category?
+        ├── Yes → Auction as category-sorted pallet on B-Stock or Direct Liquidation.
+        │     Recovery improves 30-50% vs mixed pallets.
+        └── No → Accumulate by category until pallet quantity reached.
+              If aging > 30 days, mix into general pallet and liquidate.
+              Holding cost exceeds sort premium beyond 30 days.
+```
 
-| Indicator | Source | Shipper-Favorable | Carrier-Favorable |
-|-----------|--------|------------------|------------------|
-| DAT load-to-truck ratio | DAT | <3:1 (more trucks than loads) | >6:1 (more loads than trucks) |
-| Outbound Tender Rejection Index (OTRI) | FreightWaves SONAR | <5% (carriers accepting almost everything) | >12% (carriers cherry-picking profitable freight) |
-| Spot rate trend (13-week) | DAT, Greenscreens | Declining or flat | Rising >5% over 13 weeks |
-| Your tender acceptance rate | TMS data | >95% across portfolio | <85% across portfolio |
-
-### 6.2 Strategic Actions by Cycle Phase
-
-| Phase | Duration (typical) | Rate Action | Contract Action | Portfolio Action |
-|-------|-------------------|-------------|-----------------|-----------------|
-| Early recovery (market tightening) | 3-6 months | Lock rates on top 30% of lanes before carriers reprice | Extend expiring contracts 6-12 months at current rates | Onboard 2-3 new carriers for surge capacity |
-| Peak (tight market) | 6-12 months | Minimize rate exposure — renegotiate only what's necessary | Honor commitments — this builds carrier trust for the downturn | Increase allocation to asset carriers (brokers get unreliable in tight markets) |
-| Early softening (market loosening) | 3-6 months | Run mini-bids on your worst-performing 20% of lanes | Let short-term contracts expire — rebid at new market rates | Evaluate carrier portfolio for exits (weak performers lose leverage to resist) |
-| Trough (soft market) | 6-12 months | Full RFP — maximum competitive tension, target 8-15% savings | Sign 18-24 month contracts to lock favorable rates | Consolidate to fewer, stronger carriers (volume concentration maximizes discount) |
+**Critical liquidation rules:**
+1. Never mix electronics with non-electronics on the same pallet. Electronics buyers won't bid on mixed pallets.
+2. Never include recalled products, counterfeit items, or hazmat in liquidation lots. Liability exposure is unlimited.
+3. Remove all customer personal data before liquidating electronics. Data breach from a liquidated device creates legal exposure.
+4. Photograph every pallet before shipping to liquidation. Disputes about condition are common.
+5. Manifest every pallet (list of SKUs, quantities, conditions). Manifested pallets sell for 20-40% more than unmanifested.
 
 ---
 
-## Appendix A — Quick-Reference Decision Cards
+## 7. Refurbishment ROI Model
 
-### Card 1: "Should I renegotiate this carrier's rate?"
+### 7.1 When to Refurbish
 
-```
-IF contract rate > DAT contract average + 15% for 60+ days → YES
-IF carrier tender acceptance < 75% for 30+ days → YES (rate is likely below their floor)
-IF your volume dropped >25% from what was committed → YES (proactive, before carrier notices)
-IF spot market is >15% below your contract for 60+ days → YES
-IF carrier's service scores are in top 10% of your portfolio → NO (pay for quality)
-IF contract expires in <90 days → WAIT for renewal negotiation
-```
-
-### Card 2: "How many carriers should I have on this lane?"
+Refurbishment is only viable when the economics justify it. The decision model:
 
 ```
-IF lane volume > 10 loads/week → 3-4 carriers
-IF lane volume 5-10/week → 3 carriers
-IF lane volume 2-5/week → 2-3 carriers
-IF lane volume < 2/week → 1 carrier + 1 broker backup
-IF lane is customer-critical (JIT, perishable, penalty clauses) → add 1 more carrier than volume alone suggests
-IF lane serves a single customer who is >20% of your revenue → NEVER fewer than 3
+Refurbishment ROI = (Refurbished selling price - Refurbishment cost - Fulfilment cost) / Refurbishment cost
+
+Decision thresholds:
+  ROI > 100%: Always refurbish. High-value recovery.
+  ROI 50-100%: Refurbish if capacity exists. Good return on investment.
+  ROI 25-50%: Refurbish only if liquidation alternative is particularly poor (< 8% recovery).
+  ROI < 25%: Liquidate. The refurbishment effort isn't justified.
 ```
 
-### Card 3: "Is this carrier financially healthy?"
+### 7.2 Refurbishment Cost Benchmarks by Category
 
-```
-CHECK FMCSA for active authority and current insurance → If either is lapsed, STOP
-CHECK insurance: has the underwriter changed 3+ times in 12 months? → RED FLAG
-CHECK Carrier411/CarrierOK: driver complaints about pay? → YELLOW FLAG
-CHECK: has the carrier's bond amount decreased? → RED FLAG (for brokers)
-CHECK: sudden decline in tender acceptance across all your lanes? → YELLOW FLAG
-IF 2+ yellow flags or 1+ red flag → REDUCE EXPOSURE incrementally, do not wait
-```
+| Category | Common Defects | Typical Refurb Cost | Typical Refurb Selling Price | Typical ROI |
+|----------|---------------|--------------------|-----------------------------|-------------|
+| Smartphones (flagship) | Screen scratches, battery degradation | $40-80 (screen polish, battery replace) | $350-550 (65-75% of new) | 300-500% |
+| Laptops | Battery, cosmetic damage, slow storage | $50-120 (battery, SSD upgrade, clean) | $400-800 (55-70% of new) | 200-400% |
+| Tablets | Screen scratches, battery | $30-60 | $200-400 (60-70% of new) | 200-350% |
+| Small appliances | Cosmetic, missing parts | $10-25 (clean, replace accessory) | $30-60 (50-65% of new) | 100-200% |
+| Power tools | Battery, switch wear | $20-45 (battery, switch replacement) | $60-120 (55-65% of new) | 100-200% |
+| Headphones (premium) | Ear pad wear, cosmetic | $8-15 (new pads, clean) | $80-200 (60-75% of new) | 400-800% |
+| Game consoles | Cosmetic, controller wear | $15-30 (clean, replace controller pads) | $150-300 (60-70% of new) | 300-500% |
 
-### Card 4: "Should I go to spot market on this load?"
+### 7.3 Refurbishment Capacity Planning
 
-```
-IF all routing guide carriers rejected → YES (no choice)
-IF spot rate < contract rate - 10% → YES (capture savings, track as data for renegotiation)
-IF lane is irregular (< 1 load/week) and no contract carrier → YES
-IF customer requires guaranteed transit and SLA → NO (stay on contract)
-IF you're in peak season and spot rates are 30%+ above contract → NO (honor contract, build carrier goodwill)
-ALWAYS: vet the spot carrier (FMCSA check, rate confirmation signed before dispatch)
-```
+Refurbishment requires dedicated space, trained technicians, and parts inventory. The
+capacity model:
+
+- **Space:** 1 refurb station = approximately 80 sq ft (workbench + test equipment + parts storage)
+- **Throughput:** 1 technician handles 8-15 units/day for electronics, 20-30 units/day for small appliances
+- **Parts inventory:** Maintain 30-day supply of top 20 replacement parts by volume (batteries, screens, cables, ear pads, filters)
+- **Break-even:** A refurb station breaks even at approximately 5-8 units per day at average ROI of 150%. Below this volume, outsource to a third-party refurbisher.
+
+### 7.4 Outsource vs In-House Decision
+
+| Factor | In-House | Outsource |
+|--------|----------|-----------|
+| Volume > 40 units/day | Preferred (economies of scale) | Viable but more expensive |
+| Volume < 40 units/day | Only if margin justifies | Preferred (avoid fixed overhead) |
+| Brand certification programme exists | Required for "certified refurbished" branding | Must verify third-party is certified |
+| Product requires proprietary tools/software | In-house (IP control) | Only with NDA and audited facility |
+| Seasonal volume spikes | Core volume in-house, surge outsourced | Flexible capacity |
+| Data security requirements | In-house (direct control over data wipe) | Requires NIST 800-88 certification |
 
 ---
 
-## Appendix B — Glossary
+## 8. Return Processing Workflow by Channel
 
-| Term | Definition |
-|------|-----------|
-| BASIC | Behavior Analysis and Safety Improvement Categories — the seven CSA safety dimensions scored by FMCSA |
-| CAP | Corrective Action Plan — formal performance improvement plan with timeline and metrics |
-| CSA | Compliance, Safety, Accountability — FMCSA's carrier safety measurement system |
-| DAT | The largest spot market freight data provider (now DAT Freight & Analytics) |
-| DOE | Department of Energy — publishes weekly national average diesel prices used for FSC calculations |
-| EDI | Electronic Data Interchange — standardized electronic communication between shipper and carrier systems |
-| FSC | Fuel Surcharge — variable rate component indexed to diesel prices |
-| Greenscreens | AI-powered freight rate intelligence platform for benchmarking and predictive pricing |
-| MC# | Motor Carrier number — FMCSA-issued operating authority identifier |
-| OTRI | Outbound Tender Rejection Index — published by FreightWaves SONAR, measures % of electronic tenders rejected by carriers |
-| PPI | Producer Price Index — published by BLS, used as a cost escalator in multi-year contracts |
-| RMIS | Registry Monitoring Insurance Service — third-party carrier compliance monitoring platform |
-| RFP | Request for Proposal — formal bid process for awarding freight lanes to carriers |
-| SAFER | Safety and Fitness Electronic Records — FMCSA's public carrier database |
-| SCAC | Standard Carrier Alpha Code — 2-4 letter identifier for each carrier |
-| TMS | Transportation Management System — software for managing freight operations and carrier relationships |
+### 8.1 E-Commerce Returns (Ship-Back)
+
+The standard e-commerce return flow. This is the highest-volume channel for most
+retailers and the one with the most automation opportunity.
+
+```
+Customer initiates return on website/app
+  │
+  ├── Automated policy check (within window? excluded category? customer in good standing?)
+  │     ├── Auto-approve → Generate RMA + prepaid return label
+  │     ├── Auto-deny → Display denial reason + alternatives
+  │     └── Manual review queue → Agent reviews within 4 hours
+  │
+  ├── Customer ships product
+  │     └── Tracking monitored for: label scan (confirms customer shipped), delivery to return centre
+  │
+  ├── Receiving at return centre
+  │     ├── Scan RMA barcode → pulls order record, expected product, customer profile
+  │     ├── Initial sort: sealed/unopened → express lane (15-second visual, Grade A, restock)
+  │     └── Opened/used → standard inspection lane
+  │
+  ├── Standard inspection (see §5 for grading criteria)
+  │     ├── Serial number verification (electronics only, but expanding to luxury goods)
+  │     ├── Visual inspection + functional test (category-dependent)
+  │     ├── Fraud scoring (post-receipt signals added to pre-receipt score)
+  │     └── Grade assignment: A / B / C / D
+  │
+  ├── Disposition routing (see §1 for category-specific trees)
+  │     ├── Grade A → Restock queue
+  │     ├── Grade B → Open-box / repackaging queue
+  │     ├── Grade C → Liquidation staging or refurbishment assessment
+  │     └── Grade D → Parts / recycling / destruction
+  │
+  └── Refund processing
+        ├── Refund triggered upon grade assignment (do not wait for disposition completion)
+        ├── Restocking fee applied if applicable (calculated at grading, not at refund)
+        └── Refund to original payment method → customer notification sent
+```
+
+**Key timing targets:**
+| Step | Target | Stretch Goal |
+|------|--------|-------------|
+| RMA generation (auto-approve) | < 5 minutes | Instant |
+| Return label delivery to customer | Immediate (email) | Immediate |
+| Customer ship-back | < 7 days from RMA | < 5 days |
+| Receiving scan at return centre | Day of delivery | Same as carrier delivery scan |
+| Inspection + grading | < 24 hours of receipt | < 4 hours |
+| Refund processing | < 24 hours of grading | Same day as grading |
+| Refund visible to customer | 3-5 business days | 1-2 business days |
+| Total RMA-to-refund cycle | < 14 days | < 7 days |
+
+### 8.2 Buy Online, Return In-Store (BORIS)
+
+Cross-channel returns are operationally more complex but have higher customer satisfaction
+and lower total cost (no return shipping). The critical risk is price discrepancy.
+
+```
+Customer arrives at store with online-purchased product
+  │
+  ├── Associate initiates BORIS return in POS
+  │     ├── Scan product barcode
+  │     ├── Look up online order (by order number, customer email, or loyalty account)
+  │     │     ├── Order found → POS displays actual purchase price from online order
+  │     │     │     └── CRITICAL: Refund at actual online purchase price, NOT store shelf price
+  │     │     └── Order not found → Customer provides order confirmation (email/app)
+  │     │           ├── Verified → Manual price entry at confirmed online price
+  │     │           └── Cannot verify → Process through online returns channel (mail-back)
+  │     │                 Do NOT guess the price. Do NOT use store shelf price.
+  │     └── Verify return eligibility (window, excluded categories)
+  │
+  ├── In-store inspection
+  │     ├── Visual + functional check (same criteria as return centre)
+  │     ├── For electronics: serial number check against online order
+  │     └── Grade assignment
+  │
+  ├── Refund processing
+  │     ├── Refund to original online payment method (not store credit, not cash)
+  │     │     Exception: customer paid with a gift card → store credit acceptable
+  │     ├── Restocking fee applied if applicable
+  │     └── Customer receives refund confirmation email
+  │
+  └── Inventory disposition
+        ├── If Grade A and product is in store assortment → Restock on store shelf
+        ├── If Grade A but product is online-only → Ship to return centre or nearest DC
+        ├── If Grade B/C → Ship to return centre for open-box/liquidation processing
+        └── If Grade D → Local disposal (do not ship non-functional product to return centre)
+```
+
+**BORIS-specific risks:**
+1. Price discrepancy (online vs store) → Mitigated by mandatory online order lookup
+2. Return of promotional/bundled items → Verify if the item was part of a BOGO or bundle; refund the proportional amount
+3. Store inventory adjustment → Ensure the store's inventory count correctly reflects the returned unit
+4. Different return windows → Online and store may have different windows; honour the more generous one
+
+### 8.3 In-Store Purchase, Return In-Store
+
+The simplest return flow. The POS has the transaction record, pricing is definitive,
+and the product doesn't need to be shipped.
+
+```
+Customer arrives with product + receipt (or POS lookup via card/loyalty)
+  │
+  ├── POS transaction lookup → Confirms purchase price, date, payment method
+  ├── Window check → Within return policy period?
+  ├── Inspection at return counter
+  │     ├── Quick visual for obvious damage/use
+  │     ├── Electronics: power-on test, serial number check
+  │     └── Grade assignment (usually Grade A or B at point of sale)
+  │
+  └── Refund to original payment method → Receipt printed → Customer exits
+```
+
+**Target transaction time:** < 5 minutes for standard returns. This is the benchmark
+that drives customer satisfaction — long return lines at the service desk are the
+#1 complaint in retail returns.
+
+### 8.4 Returnless Refunds (Customer Keeps Product)
+
+For items where the cost of return exceeds the recovery value. The decision model:
+
+```
+Return shipping cost estimate > 40% of product value?
+  ├── Yes → Evaluate returnless refund
+  │     ├── Product value < $50 → Auto-approve returnless refund
+  │     ├── Product value $50-100 → Supervisor auto-approve
+  │     ├── Product value $100-200 → Manager review (consider partial return — just the defective component)
+  │     └── Product value > $200 → Case-by-case (may justify return shipping for high-value)
+  │
+  └── No → Standard return process
+```
+
+**Returnless refund abuse prevention:**
+- Track returnless refunds per customer. More than 3 in 6 months triggers review.
+- High-value returnless refunds (> $100) are flagged for post-refund audit.
+- Products declared "defective" for returnless refund should still be counted in the
+  SKU defect rate, even though the physical product doesn't return.
+- Consider asking the customer to send a photo of the defect as lightweight verification.
+
+---
+
+## 9. Seasonal Return Planning
+
+### 9.1 Holiday Return Surge (January)
+
+January is to returns operations what December is to fulfillment. Plan for:
+
+| Metric | Normal Month | January Peak | Multiplier |
+|--------|-------------|-------------|-----------|
+| Return volume | 100% baseline | 250-350% | 2.5-3.5x |
+| Return processing backlog | < 24 hours | 48-96 hours | 2-4x |
+| Fraud attempts | Baseline | 180-220% | 1.8-2.2x |
+| Customer service contacts about returns | Baseline | 300-400% | 3-4x |
+| Gift receipt returns (% of total) | 5-8% | 25-35% | 4-5x |
+
+**Holiday return planning checklist:**
+1. Staff: Bring temporary inspection staff online by Dec 26. Target: 2x normal inspection capacity by Jan 2.
+2. Space: Reserve additional staging area for the return volume. Last-mile sorting should be simplified (Grade A express lane for sealed/tagged items).
+3. Policy: Extended holiday return window (typically Nov 1 - Dec 31 purchases returnable through Jan 31) means that returns trickle in over 4 weeks rather than concentrating in the first week. Model the curve.
+4. Gift receipts: Train all associates on gift receipt pricing rules. The #1 January return error is refunding at current price instead of purchase price.
+5. Fraud: Increase fraud scoring thresholds by 10% during January (reduce false positives — many legitimate gift returns trigger fraud signals).
+6. Liquidation: Pre-negotiate January liquidation capacity with liquidation partners. You'll have 3-4x normal Grade C/D volume, and everyone else will too.
+
+### 9.2 Category-Specific Seasonal Patterns
+
+| Category | Peak Return Period | Key Driver | Planning Action |
+|----------|-------------------|-----------|----------------|
+| Consumer electronics | Jan 2-15 | Holiday gifts, "not what they wanted" | Pre-stage functional test stations; serial number verification capacity |
+| Apparel | Jan 5-31 (extends longer) | Gift sizing, holiday party returns | UV/odour inspection throughput; wardrobing detection focus |
+| Fitness equipment | Jan 15 - Mar 1 | New Year's resolution abandonment | Large-item return logistics; returnless refund thresholds |
+| Outdoor/sporting goods | Mar-Apr (post-ski), Sep-Oct (post-summer) | Season-end returns | Seasonal markdown timing; storage vs liquidation decision |
+| School supplies | Sep 1-15 | Over-purchasing for school | High-volume, low-value; fast processing is key |
+
+### 9.3 Markdown-Driven Returns
+
+When products go on markdown or clearance, returns of the same product purchased at
+full price increase. Customers are not returning because of dissatisfaction — they're
+returning to repurchase at the lower price (return arbitrage).
+
+**Detection:** Monitor for returns where the same customer repurchases the same SKU within
+7 days of the return. If the repurchase price is lower, flag as potential price-match return.
+
+**Preferred handling:** Offer a price-match credit instead of processing a return and
+repurchase. The price-match credit costs the markdown difference; the return-and-repurchase
+costs the markdown difference plus processing cost plus potential disposition loss.
+
+---
+
+## 10. Data-Driven Return Reduction
+
+### 10.1 Root Cause Analysis by Return Reason
+
+Returns are a symptom. Reducing return rates requires treating the cause:
+
+| Return Reason | Root Cause Investigation | Typical Fix | Expected Reduction |
+|--------------|------------------------|------------|-------------------|
+| "Didn't fit" (apparel) | Poor size guidance, inconsistent sizing, inadequate photos | Size recommendation engine, fit model photos, detailed measurements | 15-25% reduction in "didn't fit" returns |
+| "Not as expected" | Product photo/description doesn't match reality | Lifestyle photos, video demos, customer photos in reviews, AR preview | 10-20% reduction |
+| "Defective" | Manufacturing quality, shipping damage, product design flaw | Vendor quality scorecard, packaging improvement, design feedback loop | Variable — depends on root cause |
+| "Changed my mind" | Impulse purchase, bracketing | Cooling-off period messaging, wish list instead of cart, fit technology | 5-10% reduction |
+| "Better price found" | Competitive pricing, price transparency | Price-match guarantee, automated price alerts | 8-15% reduction |
+| "Arrived too late" | Shipping delays, inaccurate ETAs | Improved delivery estimates, proactive delay notifications | 20-30% reduction in lateness returns |
+
+### 10.2 SKU-Level Return Rate Monitoring
+
+| Return Rate (rolling 90 days) | Action |
+|-------------------------------|--------|
+| < 5% | Normal. No action required. |
+| 5-10% | Review product listing for accuracy. Check reviews for recurring complaints. |
+| 10-15% | Flag for merchandise review. Audit listing photos/description. Check sizing data. |
+| 15-25% | Escalate to category manager. Consider adding warnings to listing. Review vendor quality. |
+| > 25% | Stop-sell review. The product may have a systemic issue that no listing fix can solve. |
+
+### 10.3 Return Cost Allocation Model
+
+Allocating return costs to the business units that drive them creates accountability:
+
+| Return Cause | Cost Allocation |
+|-------------|----------------|
+| Defective product | Vendor (via RTV/defect claim) or Merchandise (if vendor approved) |
+| Wrong item shipped | Fulfillment operations |
+| Damaged in shipping | Carrier (via shipping claim) or Packaging engineering |
+| Poor product description | E-commerce / Content team |
+| Sizing issue | Merchandise / Product development |
+| Customer changed mind | Cost of doing business (absorbed by margin model) |
+| Fraud | Loss prevention budget |

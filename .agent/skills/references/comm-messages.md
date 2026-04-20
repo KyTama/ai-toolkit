@@ -7,51 +7,49 @@ tags: communication, messages, send, recv, notification
 
 ## Use Messages for Workflow Notifications
 
-Use `dbos.Send` to send messages to a workflow and `dbos.Recv` to receive them. Messages are queued per topic and persisted for reliable delivery.
+Use `DBOS.send` to send messages to a workflow and `DBOS.recv` to receive them. Messages are queued per topic and persisted for reliable delivery.
 
 **Incorrect (using external messaging for workflow communication):**
 
-```go
+```typescript
 // External message queue is not integrated with workflow recovery
-ch := make(chan string) // Not durable!
+import { Queue } from "some-external-queue";
 ```
 
 **Correct (using DBOS messages):**
 
-```go
-func checkoutWorkflow(ctx dbos.DBOSContext, orderID string) (string, error) {
-	// Wait for payment notification (timeout 120 seconds)
-	notification, err := dbos.Recvstring
-	if err != nil {
-		return "", err
-	}
+```typescript
+async function checkoutWorkflowFn() {
+  // Wait for payment notification (timeout 120 seconds)
+  const notification = await DBOS.recv<string>("payment_status", 120);
 
-	if notification == "paid" {
-		_, err = dbos.RunAsStep(ctx, func(ctx context.Context) (string, error) {
-			return fulfillOrder(orderID)
-		}, dbos.WithStepName("fulfillOrder"))
-		return "fulfilled", err
-	}
-	_, err = dbos.RunAsStep(ctx, func(ctx context.Context) (string, error) {
-		return cancelOrder(orderID)
-	}, dbos.WithStepName("cancelOrder"))
-	return "cancelled", err
+  if (notification && notification === "paid") {
+    await DBOS.runStep(fulfillOrder, { name: "fulfillOrder" });
+  } else {
+    await DBOS.runStep(cancelOrder, { name: "cancelOrder" });
+  }
 }
+const checkoutWorkflow = DBOS.registerWorkflow(checkoutWorkflowFn);
 
 // Send a message from a webhook handler
-func paymentWebhook(ctx dbos.DBOSContext, workflowID, status string) error {
-	return dbos.Send(ctx, workflowID, status, "payment_status")
+async function paymentWebhook(workflowID: string, status: string) {
+  await DBOS.send(workflowID, status, "payment_status");
 }
 ```
 
 Key behaviors:
-- `Recv` waits for and consumes the next message for the specified topic
-- Returns the zero value if the wait times out, with a `DBOSError` with code `TimeoutError`
-- Messages without a topic can only be received by `Recv` without a topic
+- `recv` waits for and consumes the next message for the specified topic
+- Returns `null` if the wait times out (default timeout: 60 seconds)
+- Messages without a topic can only be received by `recv` without a topic
 - Messages are queued per-topic (FIFO)
 
 **Reliability guarantees:**
 - All messages are persisted to the database
 - Messages sent from workflows are delivered exactly-once
+- Messages sent from non-workflow code can use an idempotency key:
 
-Reference: [Workflow Messaging and Notifications](https://docs.dbos.dev/golang/tutorials/workflow-communication#workflow-messaging-and-notifications)
+```typescript
+await DBOS.send(workflowID, message, "topic", "idempotency-key-123");
+```
+
+Reference: [Workflow Messaging](https://docs.dbos.dev/typescript/tutorials/workflow-communication#workflow-messaging-and-notifications)

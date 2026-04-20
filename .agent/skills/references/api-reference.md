@@ -1,148 +1,566 @@
-# Go-Rod API Quick Reference
+# API Reference - WhatsApp Cloud API
 
-Cheat sheet for the most-used `go-rod/rod` and `go-rod/stealth` APIs.
-Every `Must*` method has a corresponding error-returning version (without the `Must` prefix).
+Referencia tecnica completa dos endpoints, autenticacao, codigos de erro, rate limits e pricing da WhatsApp Cloud API (Graph API v21.0).
 
 ---
 
-## Browser (`rod.Browser`)
+## Indice
 
-| Method | Description |
-|:-------|:------------|
-| `rod.New().MustConnect()` | Launch new browser and connect |
-| `rod.New().ControlURL(url).MustConnect()` | Connect to existing browser via WebSocket URL |
-| `browser.MustClose()` | Close browser and all pages |
-| `browser.MustPage(url)` | Create new page (tab) and navigate |
-| `browser.MustPage()` | Create blank page |
-| `browser.MustIncognito()` | Create isolated incognito context |
-| `browser.MustIgnoreCertErrors(true)` | Ignore SSL certificate errors |
-| `browser.MustHandleAuth(user, pass)` | Handle HTTP basic/proxy auth |
-| `browser.HijackRequests()` | Create request interceptor router |
-| `browser.MustWaitDownload()` | Wait for a file download to complete |
-| `browser.ServeMonitor("")` | Start visual monitoring server |
-| `browser.Trace(true)` | Enable verbose tracing |
-| `browser.SlowMotion(duration)` | Add delay between actions |
-| `rod.NewPagePool(n)` | Create pool of max `n` reusable pages |
-| `rod.NewBrowserPool(n)` | Create pool of max `n` reusable browsers |
+1. [Autenticacao](#autenticacao)
+2. [Base URL e Headers](#base-url-e-headers)
+3. [Endpoints - Mensagens](#endpoints---mensagens)
+4. [Endpoints - Midia](#endpoints---midia)
+5. [Endpoints - Templates](#endpoints---templates)
+6. [Endpoints - Phone Numbers](#endpoints---phone-numbers)
+7. [Endpoints - Business Profile](#endpoints---business-profile)
+8. [Webhook Events](#webhook-events)
+9. [Codigos de Erro](#codigos-de-erro)
+10. [Rate Limits](#rate-limits)
+11. [Pricing 2026](#pricing-2026)
+12. [Versionamento](#versionamento)
 
-## Page (`rod.Page`)
+---
 
-| Method | Description |
-|:-------|:------------|
-| `page.MustNavigate(url)` | Navigate to URL |
-| `page.MustWaitLoad()` | Wait for `load` event |
-| `page.MustWaitStable()` | Wait until page DOM is stable |
-| `page.MustWaitRequestIdle()` | Wait until no pending network requests |
-| `page.MustWaitIdle()` | Wait for both load and request idle |
-| `page.MustWait(js)` | Wait for JS expression to return truthy |
-| `page.MustElement(selector)` | Find element by CSS selector (auto-wait) |
-| `page.MustElementR(selector, regex)` | Find element by CSS + text regex |
-| `page.MustElementX(xpath)` | Find element by XPath |
-| `page.MustElements(selector)` | Find all matching elements |
-| `page.MustSearch(query)` | Search across iframes + shadow DOM |
-| `page.MustEval(js, args...)` | Execute JavaScript on page |
-| `page.MustEvalOnNewDocument(js)` | Inject JS before any page script runs |
-| `page.MustScreenshot(path)` | Take PNG screenshot |
-| `page.MustPDF(path)` | Export page as PDF |
-| `page.ScrollScreenshot(opts)` | Full-page scroll screenshot |
-| `page.MustInfo()` | Get page info (title, URL) |
-| `page.Timeout(duration)` | Set timeout for chained operations |
-| `page.CancelTimeout()` | Remove timeout for subsequent operations |
-| `page.Race()` | Start race selector (multiple outcomes) |
-| `page.Keyboard` | Access keyboard controller |
-| `page.Mouse` | Access mouse controller |
-| `page.WaitEvent(proto)` | Wait for specific CDP event |
-| `page.EachEvent(handler)` | Subscribe to events continuously |
-| `page.Event()` | Channel-based event stream |
+## Autenticacao
 
-## Element (`rod.Element`)
+### Token Temporario (Desenvolvimento)
 
-| Method | Description |
-|:-------|:------------|
-| `el.MustClick()` | Click the element |
-| `el.MustInput(text)` | Clear and type text into input |
-| `el.MustType(keys...)` | Simulate key presses |
-| `el.MustText()` | Get text content |
-| `el.MustHTML()` | Get outer HTML |
-| `el.MustProperty(name)` | Get JS property value |
-| `el.MustAttribute(name)` | Get HTML attribute value |
-| `el.MustWaitStable()` | Wait until position/size stable |
-| `el.MustWaitVisible()` | Wait until element is visible |
-| `el.MustWaitInvisible()` | Wait until element is hidden |
-| `el.MustParents(selector)` | Find parent elements matching selector |
-| `el.MustElements(selector)` | Find child elements |
-| `el.MustMatches(selector)` | Check if element matches selector |
-| `el.MustEval(js)` | Eval JS with `this` = element |
-| `el.MustScreenshot(path)` | Screenshot just this element |
+Obtido no Meta Developers Dashboard. Expira em 24 horas.
 
-## Input (`rod/lib/input`)
+### System User Token (Producao)
 
-| Constant | Description |
-|:---------|:------------|
-| `input.Enter` | Enter key |
-| `input.Escape` | Escape key |
-| `input.Tab` | Tab key |
-| `input.Slash` | `/` key |
-| `input.ControlLeft` | Left Ctrl |
-| `input.ShiftLeft` | Left Shift |
-| `input.KeyA` — `input.KeyZ` | Letter keys |
-| `input.MouseLeft` | Left mouse button |
+Token permanente criado via Business Settings:
+1. Business Settings → System Users → Add
+2. Atribuir role "Admin" ao app
+3. Gerar token com permissoes:
+   - `whatsapp_business_messaging` (enviar/receber mensagens)
+   - `whatsapp_business_management` (gerenciar templates, perfil)
 
-## Launcher (`rod/lib/launcher`)
+### Header de Autenticacao
 
-| Method | Description |
-|:-------|:------------|
-| `launcher.New()` | Create new launcher |
-| `l.Headless(bool)` | Enable/disable headless mode |
-| `l.Devtools(bool)` | Auto-open DevTools |
-| `l.Proxy(addr)` | Set proxy server |
-| `l.Set(flag, value)` | Set Chrome CLI flag |
-| `l.Delete(flag)` | Remove Chrome CLI flag |
-| `l.MustLaunch()` | Launch browser, return control URL |
-| `l.Cleanup()` | Kill browser process |
-| `launcher.NewBrowser().MustGet()` | Download browser binary |
-| `launcher.Open(url)` | Open URL in system browser |
-
-## Stealth (`go-rod/stealth`)
-
-| API | Description |
-|:----|:------------|
-| `stealth.MustPage(browser)` | Create stealth page (panics on error) |
-| `stealth.Page(browser)` | Create stealth page (returns error) |
-| `stealth.JS` | Raw JS string with all stealth evasions |
-
-**What stealth.JS injects:**
-- Removes `navigator.webdriver` detection
-- Spoofs WebGL vendor/renderer to real GPU values
-- Fixes Chrome plugin array (`PluginArray` type, count=3)
-- Patches permissions API (returns `"prompt"`)
-- Sets realistic languages (`en-US,en`)
-- Fixes broken image dimensions (16x16 instead of 0x0)
-
-## Network Hijacking (`rod.Hijack`)
-
-| Method | Description |
-|:-------|:------------|
-| `router.MustAdd(pattern, handler)` | Add URL pattern handler |
-| `router.Run()` | Start intercepting (call with `go`) |
-| `router.MustStop()` | Stop intercepting |
-| `ctx.Request.Req()` | Access `*http.Request` |
-| `ctx.Request.URL()` | Get request URL |
-| `ctx.LoadResponse(client, true)` | Load response from server |
-| `ctx.MustLoadResponse()` | Load response (panics on error) |
-| `ctx.Response.Body()` | Get response body |
-| `ctx.Response.SetBody(s)` | Modify response body |
-| `ctx.Response.Fail(reason)` | Block the request |
-| `ctx.Response.Payload()` | Get response metadata |
-
-## Direct CDP (`rod/lib/proto`)
-
-```go
-// Call any CDP method directly
-proto.PageSetAdBlockingEnabled{Enabled: true}.Call(page)
-
-// Or via generic JSON API
-page.Call(ctx, "", "Page.setAdBlockingEnabled", map[string]bool{"enabled": true})
+```
+Authorization: Bearer {ACCESS_TOKEN}
+Content-Type: application/json
 ```
 
-Full CDP protocol reference: https://chromedevtools.github.io/devtools-protocol/
+---
+
+## Base URL e Headers
+
+```
+Base URL: https://graph.facebook.com/v21.0
+```
+
+Headers obrigatorios em todas as requests:
+```http
+Authorization: Bearer {ACCESS_TOKEN}
+Content-Type: application/json
+```
+
+### IDs Necessarios
+
+| ID                  | Onde encontrar                           | Formato          |
+|---------------------|------------------------------------------|------------------|
+| Phone Number ID     | WhatsApp > API Setup no dashboard        | Numerico         |
+| WABA ID             | WhatsApp > API Setup no dashboard        | Numerico         |
+| App Secret          | App Settings > Basic                      | String hex       |
+| Business ID         | Business Settings > Business Info         | Numerico         |
+
+---
+
+## Endpoints - Mensagens
+
+### Enviar Mensagem
+
+```
+POST /{phone-number-id}/messages
+```
+
+**Request Body (texto):**
+```json
+{
+  "messaging_product": "whatsapp",
+  "recipient_type": "individual",
+  "to": "5511999999999",
+  "type": "text",
+  "text": {
+    "preview_url": false,
+    "body": "Olá! Como posso ajudar?"
+  }
+}
+```
+
+**Response (sucesso):**
+```json
+{
+  "messaging_product": "whatsapp",
+  "contacts": [
+    { "input": "5511999999999", "wa_id": "5511999999999" }
+  ],
+  "messages": [
+    { "id": "wamid.HBgNNTUxMTk5..." }
+  ]
+}
+```
+
+**Tipos suportados no campo `type`:**
+- `text` - Mensagem de texto
+- `template` - Template message
+- `image` - Imagem
+- `document` - Documento
+- `video` - Video
+- `audio` - Audio
+- `sticker` - Sticker
+- `location` - Localizacao
+- `contacts` - Contatos
+- `interactive` - Botoes, listas, flows
+- `reaction` - Reacao com emoji
+
+### Marcar como Lida
+
+```
+POST /{phone-number-id}/messages
+```
+
+```json
+{
+  "messaging_product": "whatsapp",
+  "status": "read",
+  "message_id": "wamid.HBgNNTUxMTk5..."
+}
+```
+
+---
+
+## Endpoints - Midia
+
+### Upload de Midia
+
+```
+POST /{phone-number-id}/media
+Content-Type: multipart/form-data
+```
+
+**Form fields:**
+- `messaging_product`: "whatsapp"
+- `file`: arquivo binario
+- `type`: MIME type (ex: "image/jpeg")
+
+**Response:**
+```json
+{
+  "id": "media_id_aqui"
+}
+```
+
+### Download de Midia
+
+```
+GET /{media-id}
+```
+
+**Response:**
+```json
+{
+  "url": "https://lookaside.fbsbx.com/...",
+  "mime_type": "image/jpeg",
+  "sha256": "hash_aqui",
+  "file_size": 12345,
+  "id": "media_id"
+}
+```
+
+Depois, faca GET na `url` retornada com o mesmo Authorization header para baixar o arquivo.
+
+### Deletar Midia
+
+```
+DELETE /{media-id}
+```
+
+### Limites de Midia
+
+| Tipo      | Formatos Aceitos                    | Tamanho Max |
+|-----------|-------------------------------------|-------------|
+| Image     | JPEG, PNG                           | 5 MB        |
+| Document  | PDF, DOC, DOCX, XLS, XLSX, PPT, TXT| 100 MB      |
+| Video     | MP4, 3GP                            | 16 MB       |
+| Audio     | AAC, AMR, MP3, MP4, OGG             | 16 MB       |
+| Sticker   | WEBP                                | 500 KB      |
+
+---
+
+## Endpoints - Templates
+
+### Listar Templates
+
+```
+GET /{waba-id}/message_templates
+```
+
+**Query parameters:**
+- `limit` - Numero de resultados (default: 25)
+- `status` - Filtrar por status: APPROVED, PENDING, REJECTED
+
+**Response:**
+```json
+{
+  "data": [
+    {
+      "name": "hello_world",
+      "status": "APPROVED",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Olá {{1}}, seu pedido {{2}} foi confirmado!"
+        }
+      ],
+      "id": "template_id"
+    }
+  ],
+  "paging": { "cursors": { "before": "...", "after": "..." } }
+}
+```
+
+### Criar Template
+
+```
+POST /{waba-id}/message_templates
+```
+
+```json
+{
+  "name": "order_confirmation",
+  "category": "UTILITY",
+  "language": "pt_BR",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Confirmação de Pedido"
+    },
+    {
+      "type": "BODY",
+      "text": "Olá {{1}}, seu pedido #{{2}} foi confirmado! Valor: R$ {{3}}",
+      "example": {
+        "body_text": [["João", "12345", "99,90"]]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Obrigado por comprar conosco!"
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Rastrear Pedido",
+          "url": "https://example.com/track/{{1}}",
+          "example": ["12345"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Deletar Template
+
+```
+DELETE /{waba-id}/message_templates
+```
+
+```json
+{
+  "name": "template_name_to_delete"
+}
+```
+
+**Nota:** Nao e possivel editar um template apos submissao. Para alterar, delete e crie um novo.
+
+**Limite:** Ate 6,000 traducoes de templates por conta.
+
+Para guia completo de gerenciamento de templates, leia `references/template-management.md`.
+
+---
+
+## Endpoints - Phone Numbers
+
+### Listar Numeros
+
+```
+GET /{waba-id}/phone_numbers
+```
+
+**Response:**
+```json
+{
+  "data": [
+    {
+      "verified_name": "Minha Empresa",
+      "code_verification_status": "VERIFIED",
+      "display_phone_number": "+55 11 99999-9999",
+      "quality_rating": "GREEN",
+      "id": "phone_number_id"
+    }
+  ]
+}
+```
+
+### Obter Info do Numero
+
+```
+GET /{phone-number-id}?fields=verified_name,code_verification_status,display_phone_number,quality_rating,messaging_limit_tier
+```
+
+---
+
+## Endpoints - Business Profile
+
+### Obter Perfil
+
+```
+GET /{phone-number-id}/whatsapp_business_profile?fields=about,address,description,email,websites,profile_picture_url
+```
+
+### Atualizar Perfil
+
+```
+POST /{phone-number-id}/whatsapp_business_profile
+```
+
+```json
+{
+  "messaging_product": "whatsapp",
+  "about": "Atendimento de Seg a Sex, 8h-18h",
+  "address": "Rua Example, 123 - São Paulo, SP",
+  "description": "Empresa líder em soluções digitais",
+  "email": "contato@empresa.com",
+  "websites": ["https://www.empresa.com"]
+}
+```
+
+---
+
+## Webhook Events
+
+### Estrutura do Payload
+
+```json
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_ID",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5511999999999",
+              "phone_number_id": "PHONE_NUMBER_ID"
+            },
+            "contacts": [
+              { "profile": { "name": "João" }, "wa_id": "5511888888888" }
+            ],
+            "messages": [...],
+            "statuses": [...]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Tipos de Mensagem Recebida
+
+| Campo `type`     | Conteudo                    | Campos relevantes               |
+|------------------|-----------------------------|----------------------------------|
+| `text`           | Mensagem de texto           | `text.body`                      |
+| `image`          | Imagem                      | `image.id`, `image.mime_type`    |
+| `document`       | Documento                   | `document.id`, `document.filename`|
+| `video`          | Video                       | `video.id`, `video.mime_type`    |
+| `audio`          | Audio/voz                   | `audio.id`, `audio.mime_type`    |
+| `location`       | Localizacao                 | `location.latitude`, `.longitude`|
+| `contacts`       | Contato compartilhado       | `contacts[].name`, `.phones`     |
+| `interactive`    | Resposta de botao/lista     | `interactive.button_reply.id` ou `interactive.list_reply.id` |
+| `reaction`       | Reacao com emoji            | `reaction.emoji`, `.message_id`  |
+| `sticker`        | Sticker                     | `sticker.id`, `sticker.mime_type`|
+
+### Status Updates
+
+```json
+{
+  "statuses": [
+    {
+      "id": "wamid.HBgNNTUxMTk5...",
+      "status": "delivered",
+      "timestamp": "1234567890",
+      "recipient_id": "5511999999999"
+    }
+  ]
+}
+```
+
+Valores de `status`: `sent` → `delivered` → `read` → `failed`
+
+---
+
+## Codigos de Erro
+
+### Erros Comuns
+
+| Codigo | Mensagem                          | Causa                            | Solucao                              |
+|--------|-----------------------------------|----------------------------------|--------------------------------------|
+| 0      | AuthException                     | Token invalido ou expirado        | Gerar novo token                     |
+| 3      | API Method                        | Metodo HTTP incorreto             | Verificar POST vs GET                |
+| 4      | Too many calls                    | Rate limit excedido               | Implementar retry com backoff        |
+| 10     | Permission denied                 | Token sem permissao necessaria    | Adicionar permissao ao System User   |
+| 100    | Invalid parameter                 | Payload malformado                | Verificar JSON contra documentacao   |
+| 131026 | Message undeliverable             | Numero nao esta no WhatsApp       | Validar numero antes de enviar       |
+| 131047 | Re-engagement message             | Fora da janela de 24h sem template| Usar template message                |
+| 131051 | Unsupported message type          | Tipo de mensagem nao suportado    | Verificar campo `type`               |
+| 131053 | Media upload error                | Arquivo invalido ou muito grande  | Verificar formato e tamanho          |
+| 132000 | Template param count mismatch     | Numero errado de parametros       | Conferir template e parametros       |
+| 132001 | Template does not exist           | Template nao encontrado           | Verificar nome e idioma do template  |
+| 132005 | Template hydration failed         | Erro ao preencher variaveis       | Verificar formato dos parametros     |
+| 133010 | Phone number not registered       | Numero nao verificado             | Completar verificacao OTP            |
+| 135000 | Generic error                     | Erro interno do WhatsApp          | Retry apos alguns segundos           |
+
+### Tratamento de Erros
+
+```typescript
+async function sendWithRetry(payload: any, maxRetries = 3): Promise<any> {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await axios.post(
+        `${GRAPH_API}/${process.env.PHONE_NUMBER_ID}/messages`,
+        payload,
+        { headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}` } }
+      );
+      return response.data;
+    } catch (error: any) {
+      const errorCode = error.response?.data?.error?.code;
+      const errorMessage = error.response?.data?.error?.message;
+
+      // Erros que nao devem ser retentados
+      if ([100, 131026, 131051, 132000, 132001].includes(errorCode)) {
+        throw new Error(`WhatsApp API Error ${errorCode}: ${errorMessage}`);
+      }
+
+      // Rate limit ou erro temporario - retry com backoff
+      if (attempt < maxRetries && [4, 135000].includes(errorCode)) {
+        const delay = Math.pow(2, attempt) * 1000; // 2s, 4s, 8s
+        await new Promise(resolve => setTimeout(resolve, delay));
+        continue;
+      }
+
+      throw error;
+    }
+  }
+}
+```
+
+---
+
+## Rate Limits
+
+### Throughput (Mensagens por Segundo)
+
+| Tier              | Limite          |
+|-------------------|-----------------|
+| Standard          | 80 msg/s        |
+| Unlimited tier    | 1,000 msg/s     |
+
+### Conversas por 24 Horas
+
+| Tier         | Limite/24h | Como alcancar                         |
+|--------------|-----------|----------------------------------------|
+| Inicial      | 250       | Conta nova ou nao verificada           |
+| Tier 1       | 1,000     | 50%+ do limite por 7 dias + quality ok |
+| Tier 2       | 10,000    | 50%+ do limite por 7 dias + quality ok |
+| Tier 3       | 100,000   | 50%+ do limite por 7 dias + quality ok |
+| Unlimited    | Ilimitado | 50%+ do limite por 7 dias + quality ok |
+
+**Importante:** Limites sao por Business Portfolio (desde outubro 2025), nao por numero.
+
+### Outros Limites
+
+- Templates: 6,000 traducoes por conta
+- Botoes interativos: max 3 por mensagem
+- Lista interativa: max 10 opcoes, max 3 secoes
+- Texto: max 4,096 caracteres
+- Template body: max 1,600 caracteres
+- Webhooks: responder 200 em ate 5 segundos
+
+---
+
+## Pricing 2026
+
+Desde julho 2025, o modelo e **por mensagem** (nao mais por conversa).
+
+### Custos por Categoria
+
+| Categoria      | Faixa de Preco      | Desconto Volume | Janela 24h    |
+|----------------|---------------------|-----------------|---------------|
+| Marketing      | $0.025 - $0.1365    | Nao             | Cobrado       |
+| Utility        | $0.004 - $0.0456    | Sim             | GRATIS        |
+| Authentication | $0.004 - $0.0456    | Sim             | Cobrado       |
+| Service        | GRATIS              | N/A             | GRATIS        |
+
+### Exemplos por Regiao (Marketing)
+
+| Regiao          | Custo/msg |
+|-----------------|-----------|
+| Brasil          | ~$0.05    |
+| India           | ~$0.01    |
+| EUA/Canada      | ~$0.025   |
+| Europa Ocidental| ~$0.10+   |
+
+### Janela de 24 Horas
+
+- Abre quando o cliente envia uma mensagem
+- Durante a janela: templates de **utility** sao GRATIS
+- Service messages (respostas) sao SEMPRE gratis
+- Marketing e authentication sao cobrados mesmo na janela
+
+### Mudancas Janeiro 2026
+
+- Franca e Egito: reducao nos custos de marketing
+- India: aumento nos custos de marketing
+- America do Norte: reducao em utility e authentication
+
+---
+
+## Versionamento
+
+### Versao Atual
+
+**Graph API v21.0** (lancada janeiro 2026)
+
+### Compatibilidade
+
+- Meta mantem backward compatibility por pelo menos 12 meses
+- Versoes antigas recebem aviso de deprecacao antes da remocao
+- Sempre especifique a versao na URL: `https://graph.facebook.com/v21.0/`
+
+### Mudancas Planejadas 2026
+
+| Feature                   | Timeline | Descricao                                      |
+|---------------------------|----------|-------------------------------------------------|
+| BSUID                     | 2026     | Business-Scoped User ID substitui phone numbers |
+| Usernames                 | 2026     | WhatsApp introduz usernames para privacidade     |
+| Tier removal (2K/10K)     | Q2 2026  | Limite imediato de 100K apos verificacao         |
+| Business Portfolio Pacing | Q1 2026  | Pausa automatica de campanhas baseada em feedback|
+
+### Boas Praticas de Versionamento
+
+- Monitore o blog de desenvolvedores da Meta para mudancas
+- Teste em sandbox antes de atualizar versao em producao
+- Use variaveis de ambiente para a versao da API (facil rollback)
+- Mantenha logs de chamadas para debug de compatibilidade

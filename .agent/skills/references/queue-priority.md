@@ -11,29 +11,32 @@ Enable priority on a queue to process higher-priority workflows first. Lower num
 
 **Incorrect (no priority - FIFO only):**
 
-```go
-queue := dbos.NewWorkflowQueue(ctx, "tasks")
+```typescript
+const queue = new WorkflowQueue("tasks");
 // All tasks processed in FIFO order regardless of importance
 ```
 
 **Correct (priority-enabled queue):**
 
-```go
-queue := dbos.NewWorkflowQueue(ctx, "tasks",
-	dbos.WithPriorityEnabled(),
-)
+```typescript
+const queue = new WorkflowQueue("tasks", { priorityEnabled: true });
+
+async function processTaskFn(task: string) {
+  // ...
+}
+const processTask = DBOS.registerWorkflow(processTaskFn);
 
 // High priority task (lower number = higher priority)
-dbos.RunWorkflow(ctx, processTask, "urgent-task",
-	dbos.WithQueue(queue.Name),
-	dbos.WithPriority(1),
-)
+await DBOS.startWorkflow(processTask, {
+  queueName: queue.name,
+  enqueueOptions: { priority: 1 },
+})("urgent-task");
 
 // Low priority task
-dbos.RunWorkflow(ctx, processTask, "background-task",
-	dbos.WithQueue(queue.Name),
-	dbos.WithPriority(100),
-)
+await DBOS.startWorkflow(processTask, {
+  queueName: queue.name,
+  enqueueOptions: { priority: 100 },
+})("background-task");
 ```
 
 Priority rules:
@@ -42,4 +45,4 @@ Priority rules:
 - Workflows **without** assigned priorities have the highest priority (run first)
 - Workflows with the same priority are dequeued in FIFO order
 
-Reference: [Priority](https://docs.dbos.dev/golang/tutorials/queue-tutorial#priority)
+Reference: [Priority](https://docs.dbos.dev/typescript/tutorials/queue-tutorial#priority)

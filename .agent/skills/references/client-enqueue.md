@@ -1,65 +1,75 @@
 ---
 title: Enqueue Workflows from External Applications
-impact: HIGH
+impact: MEDIUM
 impactDescription: Enables external services to submit work to DBOS queues
 tags: client, enqueue, external, queue
 ---
 
 ## Enqueue Workflows from External Applications
 
-Use `client.Enqueue()` to submit workflows from outside your DBOS application. Since the Client runs externally, workflow and queue metadata must be specified explicitly by name.
+Use `client.enqueue()` to submit workflows from outside your DBOS application. Since `DBOSClient` runs externally, workflow and queue metadata must be specified explicitly.
 
-**Incorrect (trying to use RunWorkflow from external code):**
+**Incorrect (trying to use DBOS.startWorkflow from external code):**
 
-```go
-// RunWorkflow requires a full DBOS context with registered workflows
-dbos.RunWorkflow(ctx, processTask, "data", dbos.WithQueue("myQueue"))
+```typescript
+// DBOS.startWorkflow requires a full DBOS setup
+await DBOS.startWorkflow(processTask, { queueName: "myQueue" })("data");
 ```
 
-**Correct (using Client.Enqueue):**
+**Correct (using DBOSClient.enqueue):**
 
-```go
-client, err := dbos.NewClient(context.Background(), dbos.ClientConfig{
-	DatabaseURL: os.Getenv("DBOS_SYSTEM_DATABASE_URL"),
-})
-if err != nil {
-	log.Fatal(err)
-}
-defer client.Shutdown(10 * time.Second)
+```typescript
+import { DBOSClient } from "@dbos-inc/dbos-sdk";
 
-// Basic enqueue - specify workflow and queue by name
-handle, err := client.Enqueue("task_queue", "processTask", "task-data")
-if err != nil {
-	log.Fatal(err)
-}
+const client = await DBOSClient.create({
+  systemDatabaseUrl: process.env.DBOS_SYSTEM_DATABASE_URL,
+});
+
+// Basic enqueue
+const handle = await client.enqueue(
+  {
+    workflowName: "processTask",
+    queueName: "task_queue",
+  },
+  "task-data"
+);
 
 // Wait for the result
-result, err := handle.GetResult()
+const result = await handle.getResult();
 ```
 
-**Enqueue with options:**
+**Type-safe enqueue:**
 
-```go
-handle, err := client.Enqueue("task_queue", "processTask", "task-data",
-	dbos.WithEnqueueWorkflowID("custom-id"),
-	dbos.WithEnqueueDeduplicationID("unique-id"),
-	dbos.WithEnqueuePriority(10),
-	dbos.WithEnqueueTimeout(5*time.Minute),
-	dbos.WithEnqueueQueuePartitionKey("user-123"),
-	dbos.WithEnqueueApplicationVersion("2.0.0"),
-)
+```typescript
+// Import or declare the workflow type
+declare class Tasks {
+  static processTask(data: string): Promise<string>;
+}
+
+const handle = await client.enqueue<typeof Tasks.processTask>(
+  {
+    workflowName: "processTask",
+    workflowClassName: "Tasks",
+    queueName: "task_queue",
+  },
+  "task-data"
+);
+
+// TypeScript infers the result type
+const result = await handle.getResult(); // type: string
 ```
 
-Enqueue options:
-- `WithEnqueueWorkflowID`: Custom workflow ID
-- `WithEnqueueDeduplicationID`: Prevent duplicate enqueues
-- `WithEnqueuePriority`: Queue priority (lower = higher priority)
-- `WithEnqueueTimeout`: Workflow timeout
-- `WithEnqueueQueuePartitionKey`: Partition key for partitioned queues
-- `WithEnqueueApplicationVersion`: Override application version
+**Enqueue options:**
+- `workflowName` (required): Name of the workflow function
+- `queueName` (required): Name of the queue
+- `workflowClassName`: Class name if the workflow is a class method
+- `workflowConfigName`: Instance name if using `ConfiguredInstance`
+- `workflowID`: Custom workflow ID
+- `workflowTimeoutMS`: Timeout in milliseconds
+- `deduplicationID`: Prevent duplicate enqueues
+- `priority`: Queue priority (lower = higher priority)
+- `queuePartitionKey`: Partition key for partitioned queues
 
-The workflow name must match the registered name or custom name set with `WithWorkflowName` during registration.
+Always call `client.destroy()` when done.
 
-Always call `client.Shutdown()` when done.
-
-Reference: [DBOS Client Enqueue](https://docs.dbos.dev/golang/reference/client#enqueue)
+Reference: [DBOS Client Enqueue](https://docs.dbos.dev/typescript/reference/client#enqueue)

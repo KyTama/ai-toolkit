@@ -7,64 +7,41 @@ tags: configuration, launch, setup, initialization
 
 ## Configure and Launch DBOS Properly
 
-Every DBOS application must create a context, register workflows and queues, then launch before running any workflows.
+Every DBOS application must configure and launch DBOS before running any workflows. All workflows and steps must be registered before calling `DBOS.launch()`.
 
 **Incorrect (missing configuration or launch):**
 
-```go
-// No context or launch!
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	return input, nil
-}
+```typescript
+import { DBOS } from "@dbos-inc/dbos-sdk";
 
-func main() {
-	// This will fail - DBOS is not initialized or launched
-	dbos.RegisterWorkflow(nil, myWorkflow) // panic: ctx cannot be nil
+// No configuration or launch!
+async function myWorkflowFn() {
+  // This will fail - DBOS is not launched
 }
+const myWorkflow = DBOS.registerWorkflow(myWorkflowFn);
+await myWorkflow();
 ```
 
-**Correct (create context, register, launch):**
+**Correct (configure and launch in main):**
 
-```go
-func myWorkflow(ctx dbos.DBOSContext, input string) (string, error) {
-	return input, nil
+```typescript
+import { DBOS } from "@dbos-inc/dbos-sdk";
+
+async function myWorkflowFn() {
+  // workflow logic
+}
+const myWorkflow = DBOS.registerWorkflow(myWorkflowFn);
+
+async function main() {
+  DBOS.setConfig({
+    name: "my-app",
+    systemDatabaseUrl: process.env.DBOS_SYSTEM_DATABASE_URL,
+  });
+  await DBOS.launch();
+  await myWorkflow();
 }
 
-func main() {
-	ctx, err := dbos.NewDBOSContext(context.Background(), dbos.Config{
-		AppName:     "my-app",
-		DatabaseURL: os.Getenv("DBOS_SYSTEM_DATABASE_URL"),
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer dbos.Shutdown(ctx, 30*time.Second)
-
-	dbos.RegisterWorkflow(ctx, myWorkflow)
-
-	if err := dbos.Launch(ctx); err != nil {
-		log.Fatal(err)
-	}
-
-	handle, err := dbos.RunWorkflow(ctx, myWorkflow, "hello")
-	if err != nil {
-		log.Fatal(err)
-	}
-	result, err := handle.GetResult()
-	fmt.Println(result) // "hello"
-}
+main().catch(console.log);
 ```
 
-Config fields:
-- `AppName` (required): Application identifier
-- `DatabaseURL` (required unless `SystemDBPool` is set): PostgreSQL connection string
-- `SystemDBPool`: Custom `*pgxpool.Pool` (takes precedence over `DatabaseURL`)
-- `DatabaseSchema`: Schema name (default: `"dbos"`)
-- `Logger`: Custom `*slog.Logger` (defaults to stdout)
-- `AdminServer`: Enable HTTP admin server (default: `false`)
-- `AdminServerPort`: Admin server port (default: `3001`)
-- `ApplicationVersion`: App version (auto-computed from binary hash if not set)
-- `ExecutorID`: Executor identifier (default: `"local"`)
-- `EnablePatching`: Enable code patching system (default: `false`)
-
-Reference: [Integrating DBOS](https://docs.dbos.dev/golang/integrating-dbos)
+Reference: [DBOS Lifecycle](https://docs.dbos.dev/typescript/reference/dbos-class)

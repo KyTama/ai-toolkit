@@ -1,629 +1,686 @@
 """
-AI Studio Image — Gerador de Imagens (v2 — Enhanced)
+Script principal de geracao de imagens via Stability AI API.
 
-Script principal que conecta com Google AI Studio (Gemini/Imagen)
-para gerar imagens humanizadas. Suporta todos os modelos oficiais,
-fallback automatico de API keys, e metadados completos.
+Suporta: text-to-image (SD3.5, Ultra, Core), img2img, upscale, inpaint,
+remove-background, search-and-replace, erase.
+
+Uso:
+    python generate.py --prompt "a mountain sunset" --mode generate
+    python generate.py --prompt "watercolor style" --mode img2img --image foto.jpg
+    python generate.py --mode upscale --image foto.jpg
+    python generate.py --mode remove-bg --image produto.jpg
+    python generate.py --list-models
+    python generate.py --prompt "retrato fantasy" --analyze --json
+
+Versao: 2.0.0
 """
+from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import re
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).parent))
+
 from config import (
+    API_BASE,
+    ENDPOINTS,
+    MIME_MAP,
     MODELS,
     DEFAULT_MODEL,
-    DEFAULT_FORMAT,
-    DEFAULT_HUMANIZATION,
-    DEFAULT_MODE,
-    DEFAULT_RESOLUTION,
-    DEFAULT_PERSON_GENERATION,
-    IMAGE_FORMATS,
-    FORMAT_ALIASES,
-    OUTPUTS_DIR,
+    OUTPUT_DIR,
     OUTPUT_SETTINGS,
+    USER_AGENT,
     get_api_key,
     get_all_api_keys,
-    safety_check_model,
+    get_mime_type,
+    resolve_aspect_ratio,
     safety_check_daily_limit,
+    increment_daily_counter,
+    validate_image_file,
 )
-from prompt_engine import humanize_prompt, analyze_prompt, resolve_format
+from styles import apply_style, list_styles
 
 
-def _check_dependencies():
-    """Verifica dependencias necessarias."""
-    try:
-        import google.genai  # noqa: F401
-    except ImportError:
-        print("=" * 60)
-        print("  DEPENDENCIA FALTANDO: google-genai")
-        print("=" * 60)
-        print()
-        print("  Instale com:")
-        print("    pip install google-genai Pillow python-dotenv")
-        print()
-        print("  Ou use o requirements.txt:")
-        scripts_dir = Path(__file__).parent
-        print(f"    pip install -r {scripts_dir / 'requirements.txt'}")
-        print()
-        sys.exit(1)
+# ── Exceptions ───────────────────────────────────────────────────────────────
 
 
-def _get_client(api_key: str):
-    """Cria cliente Google GenAI."""
-    from google import genai
-    return genai.Client(api_key=api_key)
+class APIError(Exception):
+    """Erro generico da API Stability AI."""
+
+    def __init__(self, message: str, status_code: int = 0):
+        super().__init__(message)
+        self.status_code = status_code
 
 
-# =============================================================================
-# GERACAO VIA IMAGEN (imagen-4, imagen-4-ultra, imagen-4-fast)
-# =============================================================================
+class RateLimitError(APIError):
+    """Rate limit (429) atingido."""
+    pass
 
-def generate_with_imagen(
-    prompt: str,
-    model_id: str,
-    aspect_ratio: str,
-    num_images: int,
+
+class ContentFilteredError(APIError):
+    """Conteudo filtrado pela moderacao."""
+    pass
+
+
+class AuthenticationError(APIError):
+    """API key invalida ou ausente (401)."""
+    pass
+
+
+class InsufficientCreditsError(APIError):
+    """Creditos insuficientes (402)."""
+    pass
+
+
+# ── API Call ─────────────────────────────────────────────────────────────────
+
+
+def api_call(
+    endpoint: str,
     api_key: str,
-    resolution: str = "1K",
-    person_generation: str = DEFAULT_PERSON_GENERATION,
-) -> list[dict]:
-    """Gera imagens usando Imagen 4."""
-    from google.genai import types
+    fields: dict,
+    files: dict | None = None,
+    accept: str = "image/*",
+    timeout: int = 180,
+) -> tuple[bytes | dict, str, dict]:
+    """
+    Faz chamada multipart/form-data para a Stability AI API.
 
-    client = _get_client(api_key)
+    Retorna (data, content_type, response_headers):
+    - Se accept="image/*": data = bytes da imagem
+    - Se accept="application/json": data = dict parseado
+    """
+    url = f"{API_BASE}{endpoint}"
+    boundary = f"----StabilityBoundary{int(time.time() * 1000)}"
 
-    config_params = {
-        "number_of_images": num_images,
-        "aspect_ratio": aspect_ratio,
-        "output_mime_type": OUTPUT_SETTINGS["default_mime_type"],
-        "person_generation": person_generation,
-    }
+    body = io.BytesIO()
 
-    # Resolucao (apenas Standard e Ultra suportam 2K)
-    if resolution in ("2K",) and "fast" not in model_id:
-        config_params["image_size"] = resolution
+    # Campos de texto
+    for key, value in fields.items():
+        if value is None:
+            continue
+        body.write(f"--{boundary}\r\n".encode())
+        body.write(f'Content-Disposition: form-data; name="{key}"\r\n\r\n'.encode())
+        body.write(f"{value}\r\n".encode())
 
-    config = types.GenerateImagesConfig(**config_params)
+    # Arquivos (imagens)
+    if files:
+        for key, filepath in files.items():
+            if filepath is None:
+                continue
+            filepath = Path(filepath)
+            validated = validate_image_file(filepath)
+            mime = get_mime_type(validated)
 
-    response = client.models.generate_images(
-        model=model_id,
-        prompt=prompt,
-        config=config,
+            body.write(f"--{boundary}\r\n".encode())
+            body.write(
+                f'Content-Disposition: form-data; name="{key}"; '
+                f'filename="{validated.name}"\r\n'.encode()
+            )
+            body.write(f"Content-Type: {mime}\r\n\r\n".encode())
+            body.write(validated.read_bytes())
+            body.write(b"\r\n")
+
+    body.write(f"--{boundary}--\r\n".encode())
+    body_bytes = body.getvalue()
+
+    req = Request(
+        url,
+        data=body_bytes,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Accept": accept,
+            "User-Agent": USER_AGENT,
+        },
+        method="POST",
     )
 
-    results = []
-    if response.generated_images:
-        for img in response.generated_images:
-            img_bytes = img.image.image_bytes
-            if isinstance(img_bytes, str):
-                img_bytes = base64.b64decode(img_bytes)
-            results.append({
-                "image_bytes": img_bytes,
-                "mime_type": OUTPUT_SETTINGS["default_mime_type"],
-            })
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            content_type = resp.headers.get("Content-Type", "")
+            headers = dict(resp.headers)
+            data = resp.read()
 
-    return results
+            if "application/json" in content_type:
+                return json.loads(data.decode("utf-8")), "application/json", headers
+            return data, content_type, headers
+
+    except HTTPError as e:
+        error_body = e.read().decode("utf-8", errors="replace")
+        # Mask API key in error output to prevent credential leakage
+        if api_key and api_key in error_body:
+            masked_key = f"{api_key[:6]}...masked" if len(api_key) >= 6 else "***masked***"
+            error_body = error_body.replace(api_key, masked_key)
+        try:
+            error_json = json.loads(error_body)
+            error_msg = json.dumps(error_json, indent=2, ensure_ascii=False)
+        except json.JSONDecodeError:
+            error_msg = error_body[:500]
+
+        if e.code == 401:
+            raise AuthenticationError(f"API key invalida ou ausente.\n{error_msg}", e.code)
+        if e.code == 402:
+            raise InsufficientCreditsError(f"Creditos insuficientes.\n{error_msg}", e.code)
+        if e.code == 403:
+            raise ContentFilteredError(f"Conteudo filtrado pela moderacao.\n{error_msg}", e.code)
+        if e.code == 429:
+            raise RateLimitError(f"Rate limit atingido.\n{error_msg}", e.code)
+        raise APIError(f"HTTP {e.code}: {error_msg}", e.code)
+
+    except URLError as e:
+        raise APIError(f"Erro de conexao: {e.reason}")
+    except TimeoutError:
+        raise APIError(f"Timeout ({timeout}s) na chamada para {url}")
 
 
-# =============================================================================
-# GERACAO VIA GEMINI (gemini-flash-image, gemini-pro-image)
-# =============================================================================
+# ── Geracao ──────────────────────────────────────────────────────────────────
 
-def generate_with_gemini(
+
+def generate_image(
     prompt: str,
-    model_id: str,
-    aspect_ratio: str,
-    api_key: str,
-    resolution: str = "1K",
-    reference_images: list[Path] | None = None,
+    mode: str = "generate",
+    model: str = DEFAULT_MODEL,
+    aspect_ratio: str = "1:1",
+    style: str | None = None,
+    negative_prompt: str | None = None,
+    image_path: str | None = None,
+    mask_path: str | None = None,
+    search_prompt: str | None = None,
+    strength: float | None = None,
+    seed: int | None = None,
+    raw: bool = False,
+    output_dir: Path | None = None,
+    api_key: str | None = None,
 ) -> list[dict]:
-    """Gera imagens usando Gemini (generateContent com modalidade IMAGE)."""
-    from google.genai import types
-    from PIL import Image
+    """
+    Gera imagem(ns) e salva no disco.
 
-    client = _get_client(api_key)
+    Retorna lista de dicts com info de cada imagem:
+    [{"path": Path, "size_kb": float, "time_s": float, "seed": int|None}]
+    """
+    output_dir = output_dir or OUTPUT_DIR
+    output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Construir contents
-    contents = []
+    # Safety check
+    allowed, msg = safety_check_daily_limit(1)
+    if not allowed:
+        print(f"BLOQUEADO: {msg}", file=sys.stderr)
+        return []
 
-    # Adicionar imagens de referencia (se Gemini Pro Image)
-    if reference_images:
-        for ref_path in reference_images:
-            if Path(ref_path).exists():
-                contents.append(Image.open(str(ref_path)))
+    # Aplicar estilo
+    final_prompt = prompt or ""
+    style_negative = None
+    if not raw and style:
+        final_prompt, style_negative = apply_style(final_prompt, style)
+    if not negative_prompt and style_negative:
+        negative_prompt = style_negative
 
-    contents.append(prompt)
+    # Obter API keys
+    keys = [api_key] if api_key else get_all_api_keys()
+    if not keys:
+        print(
+            "\nERRO: Nenhuma STABILITY_API_KEY encontrada!\n"
+            "Configure em .env ou variavel de ambiente.\n"
+            "Obtenha sua key gratuita em: https://platform.stability.ai\n",
+            file=sys.stderr,
+        )
+        return []
 
-    # Alguns modelos (ex: gemini-2.0-flash-exp) nao suportam aspect_ratio/ImageConfig
-    # Verificar via config ou fallback por ID
-    supports_ar = True
-    for _mk, _mc in MODELS.items():
-        if _mc["id"] == model_id:
-            supports_ar = _mc.get("supports_aspect_ratio", True)
+    # Determinar endpoint
+    endpoint = _resolve_endpoint(mode, model)
+
+    # Montar campos e arquivos
+    fields, files = _build_request(
+        mode=mode, model=model, prompt=final_prompt,
+        aspect_ratio=aspect_ratio, negative_prompt=negative_prompt,
+        image_path=image_path, mask_path=mask_path,
+        search_prompt=search_prompt, strength=strength, seed=seed,
+    )
+
+    # Retry loop com fallback de keys
+    max_retries = 3
+    image_data = None
+    resp_headers: dict = {}
+    elapsed = 0.0
+    used_key_index = 0
+
+    for attempt in range(max_retries):
+        for i, key in enumerate(keys):
+            try:
+                start_time = time.time()
+                data, content_type, resp_headers = api_call(
+                    endpoint=endpoint, api_key=key,
+                    fields=fields, files=files, accept="image/*",
+                )
+                elapsed = time.time() - start_time
+
+                if isinstance(data, bytes) and len(data) > 100:
+                    image_data = data
+                    used_key_index = i
+                    break
+
+                if isinstance(data, dict) and "image" in data:
+                    image_data = base64.b64decode(data["image"])
+                    used_key_index = i
+                    break
+
+                print(f"Resposta inesperada (tipo: {content_type}, tamanho: {len(data) if isinstance(data, bytes) else 'dict'})",
+                      file=sys.stderr)
+
+            except AuthenticationError as e:
+                print(f"Key {i+1} invalida: {e}", file=sys.stderr)
+                continue  # Tentar proxima key
+
+            except InsufficientCreditsError as e:
+                print(f"ERRO: {e}", file=sys.stderr)
+                return []  # Nao adianta retry
+
+            except ContentFilteredError as e:
+                print(f"BLOQUEADO: Conteudo filtrado pela moderacao.\n{e}", file=sys.stderr)
+                return []  # Nao adianta retry
+
+            except RateLimitError:
+                wait = 15 * (attempt + 1)
+                print(f"Rate limit. Aguardando {wait}s...", file=sys.stderr)
+                time.sleep(wait)
+                break  # Retry com todas as keys
+
+            except APIError as e:
+                is_last_key = i >= len(keys) - 1
+                if not is_last_key:
+                    print(f"Key {i+1} falhou, tentando backup...", file=sys.stderr)
+                    continue
+                if attempt < max_retries - 1:
+                    wait = 5 * (attempt + 1)
+                    print(f"Erro. Retry em {wait}s...", file=sys.stderr)
+                    time.sleep(wait)
+                    break
+                print(f"ERRO: {e}", file=sys.stderr)
+                return []
+
+            except Exception as e:
+                print(f"ERRO inesperado: {type(e).__name__}: {e}", file=sys.stderr)
+                if attempt >= max_retries - 1:
+                    return []
+                time.sleep(5)
+                break
+
+        if image_data:
             break
 
-    if not supports_ar:
-        config = types.GenerateContentConfig(
-            response_modalities=["TEXT", "IMAGE"],
-        )
-    else:
-        # Config com modalidades e aspect ratio
-        image_config = types.ImageConfig(aspect_ratio=aspect_ratio)
-
-        # Resolucao (Pro suporta ate 4K)
-        if resolution in ("2K", "4K") and "pro" in model_id.lower():
-            image_config = types.ImageConfig(
-                aspect_ratio=aspect_ratio,
-                image_size=resolution,
-            )
-
-        config = types.GenerateContentConfig(
-            response_modalities=["TEXT", "IMAGE"],
-            image_config=image_config,
-        )
-
-    response = client.models.generate_content(
-        model=model_id,
-        contents=contents,
-        config=config,
-    )
-
-    results = []
-    if response.candidates:
-        for candidate in response.candidates:
-            if candidate.content and candidate.content.parts:
-                for part in candidate.content.parts:
-                    if hasattr(part, 'inline_data') and part.inline_data:
-                        img_bytes = part.inline_data.data
-                        if isinstance(img_bytes, str):
-                            img_bytes = base64.b64decode(img_bytes)
-                        results.append({
-                            "image_bytes": img_bytes,
-                            "mime_type": part.inline_data.mime_type or "image/png",
-                        })
-
-    return results
-
-
-# =============================================================================
-# SALVAR IMAGEM + METADADOS
-# =============================================================================
-
-def save_image(
-    image_data: dict,
-    output_dir: Path,
-    mode: str,
-    template: str,
-    index: int,
-    metadata: dict,
-) -> Path:
-    """Salva imagem e metadados no disco."""
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    mime = image_data.get("mime_type", "image/png")
-    ext = "png" if "png" in mime else "jpg"
-
-    # Nome descritivo
-    template_clean = template.replace(" ", "-")[:20]
-    filename = f"{mode}_{template_clean}_{timestamp}_{index}.{ext}"
-    filepath = output_dir / filename
+    if not image_data:
+        print("ERRO: Nenhuma imagem gerada apos todas as tentativas.", file=sys.stderr)
+        return []
 
     # Salvar imagem
-    filepath.write_bytes(image_data["image_bytes"])
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    style_tag = style or ("raw" if raw else "default")
+    filename = f"{mode}_{style_tag}_{timestamp}_0.png"
+    filepath = output_dir / filename
+
+    filepath.write_bytes(image_data)
+    increment_daily_counter(1)
+
+    size_kb = len(image_data) / 1024
+    resp_seed = resp_headers.get("seed") or resp_headers.get("Seed")
 
     # Salvar metadados
     if OUTPUT_SETTINGS["save_metadata"]:
+        metadata = {
+            "original_prompt": prompt,
+            "final_prompt": final_prompt,
+            "mode": mode,
+            "model": model,
+            "style": style,
+            "aspect_ratio": aspect_ratio,
+            "negative_prompt": negative_prompt,
+            "seed": resp_seed or seed,
+            "strength": strength,
+            "image_path": str(image_path) if image_path else None,
+            "mask_path": str(mask_path) if mask_path else None,
+            "search_prompt": search_prompt,
+            "raw": raw,
+            "generation_time_seconds": round(elapsed, 2),
+            "file_size_bytes": len(image_data),
+            "file_size_kb": round(size_kb, 1),
+            "generated_at": datetime.now().isoformat(),
+            "api_key_index": used_key_index,
+            "finish_reason": resp_headers.get("finish-reason", "SUCCESS"),
+            "skill_version": "2.0.0",
+        }
         meta_path = output_dir / f"{filename}.meta.json"
         meta_path.write_text(
             json.dumps(metadata, indent=2, ensure_ascii=False, default=str),
             encoding="utf-8",
         )
 
-    return filepath
+    print(f"Imagem salva: {filepath}")
+    print(f"Tamanho: {size_kb:.1f} KB")
+    print(f"Tempo: {elapsed:.1f}s")
+
+    return [{"path": filepath, "size_kb": round(size_kb, 1), "time_s": round(elapsed, 1), "seed": resp_seed}]
 
 
-# =============================================================================
-# FUNCAO PRINCIPAL — COM FALLBACK DE API KEYS
-# =============================================================================
+# ── Helpers ──────────────────────────────────────────────────────────────────
 
-def generate(
+
+def _resolve_endpoint(mode: str, model: str) -> str:
+    """Determina o endpoint da API com base no modo e modelo."""
+    mode_map = {
+        "generate": MODELS.get(model, {}).get("endpoint", "generate_sd3"),
+        "ultra": "generate_ultra",
+        "core": "generate_core",
+        "img2img": "generate_sd3",
+        "upscale": "upscale_conservative",
+        "upscale-creative": "upscale_creative",
+        "remove-bg": "remove_bg",
+        "inpaint": "inpaint",
+        "search-replace": "search_replace",
+        "erase": "erase",
+    }
+    endpoint_key = mode_map.get(mode, "generate_sd3")
+    return ENDPOINTS.get(endpoint_key, ENDPOINTS["generate_sd3"])
+
+
+def _build_request(
+    mode: str,
+    model: str,
     prompt: str,
-    mode: str = DEFAULT_MODE,
-    format_name: str = DEFAULT_FORMAT,
-    humanization: str = DEFAULT_HUMANIZATION,
-    lighting: str | None = None,
-    model_name: str = DEFAULT_MODEL,
-    num_images: int = 1,
-    template: str = "custom",
-    template_context: str | None = None,
-    output_dir: Path | None = None,
-    skip_humanization: bool = False,
-    resolution: str = DEFAULT_RESOLUTION,
-    person_generation: str = DEFAULT_PERSON_GENERATION,
-    reference_images: list[Path] | None = None,
-    shot_type: str | None = None,
-    force_paid: bool = False,
-) -> list[Path]:
-    """
-    Funcao principal de geracao de imagens.
+    aspect_ratio: str,
+    negative_prompt: str | None,
+    image_path: str | None,
+    mask_path: str | None,
+    search_prompt: str | None,
+    strength: float | None,
+    seed: int | None,
+) -> tuple[dict, dict | None]:
+    """Monta campos e arquivos para a request multipart."""
+    fields: dict = {}
+    files: dict | None = None
 
-    Fluxo:
-    1. Valida e tenta API keys com fallback
-    2. Humaniza o prompt (se nao skip)
-    3. Chama a API apropriada (Imagen ou Gemini)
-    4. Salva imagens + metadados completos
-    5. Retorna paths dos arquivos gerados
-    """
-    # 0. CONTROLADOR DE SEGURANCA — verifica modelo e limite diario
-    allowed, msg = safety_check_model(model_name, force=force_paid)
-    if not allowed:
-        raise SystemExit(f"[SAFETY] {msg}")
-    print(f"[SAFETY] {msg}")
+    # Campos comuns de texto
+    common_text_fields = {}
+    if negative_prompt:
+        common_text_fields["negative_prompt"] = negative_prompt
+    if seed is not None:
+        common_text_fields["seed"] = str(seed)
+    common_text_fields["output_format"] = "png"
 
-    allowed, msg = safety_check_daily_limit(num_images)
-    if not allowed:
-        raise SystemExit(f"[SAFETY] {msg}")
-    print(f"[SAFETY] {msg}")
+    if mode in ("generate", "img2img"):
+        fields["prompt"] = prompt
+        fields.update(common_text_fields)
+        if mode == "generate":
+            fields["aspect_ratio"] = aspect_ratio
+            model_config = MODELS.get(model, MODELS[DEFAULT_MODEL])
+            if model_config["endpoint"] == "generate_sd3":
+                fields["model"] = model_config["id"]
+        if mode == "img2img" and image_path:
+            fields["mode"] = "image-to-image"
+            if strength is not None:
+                fields["strength"] = str(min(max(strength, 0.0), 1.0))
+            files = {"image": image_path}
 
-    # 1. Obter API keys
-    api_keys = get_all_api_keys()
-    if not api_keys:
-        print("=" * 60)
-        print("  ERRO: Nenhuma GEMINI_API_KEY encontrada!")
-        print("=" * 60)
-        print()
-        print("  Configure de uma dessas formas:")
-        print("  1. Variavel de ambiente: set GEMINI_API_KEY=sua-key")
-        print("  2. Arquivo .env em: C:\\Users\\renat\\skills\\ai-studio-image\\")
-        print()
-        print("  Obtenha sua key em: https://aistudio.google.com/apikey")
-        sys.exit(1)
+    elif mode in ("ultra", "core"):
+        fields["prompt"] = prompt
+        fields["aspect_ratio"] = aspect_ratio
+        fields.update(common_text_fields)
 
-    # 2. Resolver formato (suporta aliases)
-    format_name = resolve_format(format_name)
-    if format_name not in IMAGE_FORMATS:
-        format_name = DEFAULT_FORMAT
+    elif mode in ("upscale", "upscale-creative"):
+        fields.update(common_text_fields)
+        if prompt:
+            fields["prompt"] = prompt
+        files = {"image": image_path}
 
-    # 3. Humanizar prompt
-    if skip_humanization:
-        final_prompt = prompt
-    else:
-        final_prompt = humanize_prompt(
-            user_prompt=prompt,
-            mode=mode,
-            humanization=humanization,
-            lighting=lighting,
-            template_context=template_context,
-            shot_type=shot_type,
-            resolution=resolution,
-        )
+    elif mode == "remove-bg":
+        fields["output_format"] = "png"
+        files = {"image": image_path}
 
-    # 4. Configuracoes do modelo
-    model_config = MODELS.get(model_name, MODELS[DEFAULT_MODEL])
-    format_config = IMAGE_FORMATS[format_name]
-    aspect_ratio = format_config["aspect_ratio"]
+    elif mode == "inpaint":
+        fields["prompt"] = prompt
+        fields.update(common_text_fields)
+        files = {"image": image_path}
+        if mask_path:
+            files["mask"] = mask_path
 
-    if output_dir is None:
-        output_dir = OUTPUTS_DIR
-    output_dir.mkdir(parents=True, exist_ok=True)
+    elif mode == "search-replace":
+        fields["prompt"] = prompt
+        fields.update(common_text_fields)
+        if search_prompt:
+            fields["search_prompt"] = search_prompt
+        files = {"image": image_path}
 
-    num_images = min(num_images, model_config["max_images"])
+    elif mode == "erase":
+        fields["output_format"] = "png"
+        files = {"image": image_path}
+        if mask_path:
+            files["mask"] = mask_path
 
-    print("=" * 60)
-    print("  AI STUDIO IMAGE — Gerando Imagem Humanizada")
-    print("=" * 60)
-    print(f"  Modelo:         {model_config['id']}")
-    print(f"  Tipo:           {model_config['type']}")
-    print(f"  Modo:           {mode}")
-    print(f"  Formato:        {format_name} ({aspect_ratio})")
-    print(f"  Humanizacao:    {humanization}")
-    print(f"  Resolucao:      {resolution}")
-    print(f"  Imagens:        {num_images}")
-    if lighting:
-        print(f"  Iluminacao:     {lighting}")
-    if reference_images:
-        print(f"  Referencias:    {len(reference_images)} imagem(ns)")
-    print(f"  Output:         {output_dir}")
-    print("=" * 60)
-    print()
+    return fields, files
 
-    # 5. Gerar com fallback de API keys
-    images = []
-    used_key_index = 0
-    start_time = time.time()
 
-    max_retries = 3
-    retry_delay = 15  # seconds
+def analyze_prompt(prompt: str) -> dict:
+    """Analisa prompt e sugere configuracoes ideais."""
+    prompt_lower = prompt.lower()
 
-    for attempt in range(max_retries):
-        for i, api_key in enumerate(api_keys):
-            try:
-                if model_config["type"] == "imagen":
-                    images = generate_with_imagen(
-                        prompt=final_prompt,
-                        model_id=model_config["id"],
-                        aspect_ratio=aspect_ratio,
-                        num_images=num_images,
-                        api_key=api_key,
-                        resolution=resolution,
-                        person_generation=person_generation,
-                    )
-                else:
-                    images = generate_with_gemini(
-                        prompt=final_prompt,
-                        model_id=model_config["id"],
-                        aspect_ratio=aspect_ratio,
-                        api_key=api_key,
-                        resolution=resolution,
-                        reference_images=reference_images,
-                    )
-
-                if images:
-                    used_key_index = i
-                    break
-
-            except Exception as e:
-                error_msg = str(e)
-                is_rate_limit = "429" in error_msg or "RESOURCE_EXHAUSTED" in error_msg
-                is_last_key = i >= len(api_keys) - 1
-
-                if not is_last_key:
-                    print(f"  Key {i+1} falhou ({error_msg[:60]}...), tentando backup...")
-                    continue
-                elif is_rate_limit and attempt < max_retries - 1:
-                    # Extrair delay sugerido da resposta se possivel
-                    delay_match = re.search(r'retryDelay.*?(\d+)', error_msg)
-                    wait_time = int(delay_match.group(1)) if delay_match else retry_delay
-                    wait_time = min(wait_time + 5, 60)  # cap at 60s
-                    print(f"  Rate limit atingido. Aguardando {wait_time}s (tentativa {attempt+1}/{max_retries})...")
-                    time.sleep(wait_time)
-                    break  # Break inner loop to retry all keys
-                else:
-                    print(f"\n  ERRO: Todas as tentativas falharam.")
-                    print(f"  Ultimo erro: {error_msg[:200]}")
-                    print()
-                    if is_rate_limit:
-                        print("  Rate limit esgotado. Sugestoes:")
-                        print("  - Aguarde alguns minutos e tente novamente")
-                        print("  - Habilite billing no Google Cloud para limites maiores")
-                        print("  - Use um modelo diferente (--model imagen-4-fast)")
-                    else:
-                        print("  Dicas:")
-                        print("  - Verifique se a API key e valida")
-                        print("  - O prompt pode conter conteudo restrito")
-                        print("  - Tente simplificar o prompt")
-                    print("  - Verifique: https://aistudio.google.com/")
-                    return []
-
-        if images:
+    # Detectar estilo
+    style = None
+    style_hints = {
+        "photorealistic": ["foto", "photo", "realistic", "camera", "portrait", "dslr"],
+        "anime": ["anime", "manga", "ghibli", "kawaii", "chibi", "otaku"],
+        "digital-art": ["digital", "artstation", "deviantart", "digital art"],
+        "oil-painting": ["oil", "oleo", "canvas", "pintura classica"],
+        "watercolor": ["watercolor", "aquarela", "wash", "aguada"],
+        "pixel-art": ["pixel", "8-bit", "16-bit", "retro game", "sprite"],
+        "3d-render": ["3d", "render", "blender", "unreal", "octane", "cinema4d"],
+        "concept-art": ["concept", "concept art", "game art", "matte painting"],
+        "comic": ["comic", "hq", "quadrinho", "manga style", "graphic novel"],
+        "fantasy": ["fantasy", "magic", "dragon", "elf", "medieval", "enchanted"],
+        "sci-fi": ["sci-fi", "cyberpunk", "futuristic", "space", "neon", "cyber"],
+        "sketch": ["sketch", "pencil", "drawing", "charcoal", "lapis", "rascunho"],
+        "noir": ["noir", "black and white", "detective", "moody", "shadows"],
+        "pop-art": ["pop art", "warhol", "bold colors", "vibrante"],
+        "minimalist": ["minimalist", "clean", "simple", "flat design"],
+    }
+    for style_name, keywords in style_hints.items():
+        if any(kw in prompt_lower for kw in keywords):
+            style = style_name
             break
 
-    elapsed = time.time() - start_time
+    # Detectar aspect ratio
+    ratio = "1:1"
+    ratio_hints = {
+        "16:9": ["landscape", "paisagem", "wide", "panorama", "cinema", "wallpaper", "widescreen"],
+        "9:16": ["portrait", "retrato", "vertical", "stories", "mobile", "phone", "tiktok", "reels"],
+        "2:3": ["poster", "book", "cover", "pinterest", "cartaz"],
+        "3:2": ["photo", "foto", "horizontal", "banner"],
+        "4:5": ["instagram", "ig", "feed"],
+    }
+    for r, keywords in ratio_hints.items():
+        if any(kw in prompt_lower for kw in keywords):
+            ratio = r
+            break
 
-    if not images:
-        print("\n  Nenhuma imagem gerada. Verifique o prompt e tente novamente.")
-        return []
+    # Detectar modelo
+    suggested_model = "sd3.5-large"
+    if any(kw in prompt_lower for kw in ["ultra", "premium", "best quality", "8k", "4k", "maximum"]):
+        suggested_model = "ultra"
+    elif any(kw in prompt_lower for kw in ["quick", "fast", "rapido", "draft", "rascunho"]):
+        suggested_model = "sd3.5-large-turbo"
+    elif any(kw in prompt_lower for kw in ["core", "simple", "simples", "basico"]):
+        suggested_model = "core"
 
-    # 6. Salvar imagens e metadados
-    metadata = {
-        "original_prompt": prompt,
-        "humanized_prompt": final_prompt,
-        "mode": mode,
-        "format": format_name,
-        "aspect_ratio": aspect_ratio,
-        "humanization": humanization,
-        "lighting": lighting,
-        "shot_type": shot_type,
-        "model": model_config["id"],
-        "model_name": model_name,
-        "model_type": model_config["type"],
-        "resolution": resolution,
-        "person_generation": person_generation,
-        "template": template,
-        "num_images_requested": num_images,
-        "num_images_generated": len(images),
-        "generation_time_seconds": round(elapsed, 2),
-        "api_key_index": used_key_index,
-        "generated_at": datetime.now().isoformat(),
-        "reference_images": [str(p) for p in (reference_images or [])],
+    # Detectar modo
+    suggested_mode = "generate"
+    if any(kw in prompt_lower for kw in ["upscale", "increase resolution", "melhorar resolucao", "aumentar"]):
+        suggested_mode = "upscale"
+    elif any(kw in prompt_lower for kw in ["remove background", "remover fundo", "sem fundo", "transparente"]):
+        suggested_mode = "remove-bg"
+    elif any(kw in prompt_lower for kw in ["inpaint", "editar parte", "modificar area"]):
+        suggested_mode = "inpaint"
+    elif any(kw in prompt_lower for kw in ["replace", "substituir", "trocar"]):
+        suggested_mode = "search-replace"
+    elif any(kw in prompt_lower for kw in ["erase", "apagar", "remover objeto"]):
+        suggested_mode = "erase"
+
+    return {
+        "suggested_style": style,
+        "suggested_aspect_ratio": ratio,
+        "suggested_model": suggested_model,
+        "suggested_mode": suggested_mode,
+        "prompt": prompt,
     }
 
-    saved_paths = []
-    for idx, img_data in enumerate(images):
-        filepath = save_image(
-            image_data=img_data,
-            output_dir=output_dir,
-            mode=mode,
-            template=template,
-            index=idx,
-            metadata=metadata,
-        )
-        saved_paths.append(filepath)
-        print(f"  Salvo: {filepath}")
 
-    print(f"\n  {len(saved_paths)} imagem(ns) gerada(s) em {elapsed:.1f}s")
+# ── CLI ──────────────────────────────────────────────────────────────────────
 
-    # Salvar prompt humanizado para referencia
-    if OUTPUT_SETTINGS["save_prompt"]:
-        prompt_file = output_dir / f"last_prompt_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
-        content = f"ORIGINAL:\n{prompt}\n\nHUMANIZED:\n{final_prompt}"
-        prompt_file.write_text(content, encoding="utf-8")
-
-    return saved_paths
-
-
-# =============================================================================
-# CLI
-# =============================================================================
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Gerar imagens humanizadas via Google AI Studio",
+        description="Gerar imagens via Stability AI (Stable Diffusion 3.5, Ultra, Core)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Exemplos:
-  python generate.py --prompt "mulher tomando cafe" --mode influencer
-  python generate.py --prompt "professor explicando" --mode educacional --format widescreen
-  python generate.py --template cafe-lifestyle --custom "ruiva, 25 anos"
-  python generate.py --prompt "produto na mesa" --model imagen-4-ultra --resolution 2K
-  python generate.py --prompt "paisagem" --format ultrawide --lighting golden-hour
-        """,
+        epilog=(
+            "Exemplos:\n"
+            '  python generate.py --prompt "mountain sunset" --mode generate\n'
+            '  python generate.py --prompt "watercolor cat" --style watercolor\n'
+            '  python generate.py --prompt "epic portrait" --mode ultra --aspect-ratio wide\n'
+            '  python generate.py --mode upscale --image foto.jpg\n'
+            '  python generate.py --mode remove-bg --image produto.jpg\n'
+            "  python generate.py --list-models\n"
+            "  python generate.py --list-styles\n"
+        ),
     )
 
-    # Prompt ou Template
-    parser.add_argument("--prompt", help="Descricao da imagem desejada")
-    parser.add_argument("--template", help="Nome do template pre-configurado")
-    parser.add_argument("--custom", help="Personalizacao sobre o template")
+    # Principal
+    parser.add_argument("--prompt", type=str, help="Prompt de texto para geracao")
+    parser.add_argument(
+        "--mode", type=str, default="generate",
+        choices=["generate", "ultra", "core", "img2img", "upscale", "upscale-creative",
+                 "remove-bg", "inpaint", "search-replace", "erase"],
+        help="Modo de geracao (default: generate)",
+    )
 
-    # Configuracoes principais
-    parser.add_argument("--mode", default=DEFAULT_MODE,
-                       choices=["influencer", "educacional"])
-    parser.add_argument("--format", default=DEFAULT_FORMAT,
-                       help="Formato (square, portrait, landscape, stories, widescreen, ultrawide, "
-                            "ou aspect ratio como 4:5, 16:9, etc)")
-    parser.add_argument("--humanization", default=DEFAULT_HUMANIZATION,
-                       choices=["ultra", "natural", "polished", "editorial"])
-    parser.add_argument("--lighting",
-                       choices=["morning", "golden-hour", "midday", "overcast",
-                               "night", "indoor", "blue-hour", "shade"])
-    parser.add_argument("--shot-type",
-                       help="Tipo de enquadramento (close-up, medium, wide, etc)")
+    # Modelo e estilo
+    parser.add_argument("--model", type=str, default=DEFAULT_MODEL, help=f"Modelo (default: {DEFAULT_MODEL})")
+    parser.add_argument("--style", type=str, default=None, help="Estilo pre-configurado")
+    parser.add_argument("--aspect-ratio", type=str, default="1:1", help="Aspect ratio (ex: 16:9, square, ig)")
+    parser.add_argument("--negative-prompt", type=str, default=None, help="O que evitar na imagem")
+    parser.add_argument("--seed", type=int, default=None, help="Seed para reprodutibilidade")
+    parser.add_argument("--strength", type=float, default=None, help="Forca para img2img (0.0-1.0)")
+    parser.add_argument("--raw", action="store_true", help="Nao aplicar estilo, usar prompt como esta")
 
-    # Modelo e qualidade
-    parser.add_argument("--model", default=DEFAULT_MODEL,
-                       choices=list(MODELS.keys()),
-                       help=f"Modelo (default: {DEFAULT_MODEL})")
-    parser.add_argument("--resolution", default=DEFAULT_RESOLUTION,
-                       choices=["1K", "2K", "4K"])
-    parser.add_argument("--variations", type=int, default=1,
-                       help="Numero de variacoes (1-4)")
-
-    # Avancado
-    parser.add_argument("--reference-images", nargs="+", type=Path,
-                       help="Imagens de referencia (apenas Gemini Pro Image)")
-    parser.add_argument("--person-generation", default=DEFAULT_PERSON_GENERATION,
-                       choices=["dont_allow", "allow_adult", "allow_all"])
-    parser.add_argument("--skip-humanization", action="store_true",
-                       help="Enviar prompt diretamente sem humanizacao")
-    parser.add_argument("--force-paid", action="store_true",
-                       help="Permite usar modelos com custo (imagen-4, etc). USE COM CUIDADO.")
+    # Imagens de entrada
+    parser.add_argument("--image", type=str, default=None, help="Imagem de entrada")
+    parser.add_argument("--mask", type=str, default=None, help="Mascara para inpainting/erase")
+    parser.add_argument("--search", type=str, default=None, help="Texto para search-and-replace")
 
     # Output
-    parser.add_argument("--output", type=Path, help="Diretorio de saida customizado")
+    parser.add_argument("--output", type=Path, default=None, help="Diretorio de saida")
 
     # Utilidades
-    parser.add_argument("--analyze", action="store_true",
-                       help="Apenas analisa o prompt e sugere configuracoes")
-    parser.add_argument("--list-models", action="store_true",
-                       help="Lista todos os modelos disponiveis")
-    parser.add_argument("--list-formats", action="store_true",
-                       help="Lista todos os formatos disponiveis")
-    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--analyze", action="store_true", help="Analisar prompt e sugerir config")
+    parser.add_argument("--list-models", action="store_true", help="Listar modelos disponiveis")
+    parser.add_argument("--list-styles", action="store_true", help="Listar estilos disponiveis")
+    parser.add_argument("--json", action="store_true", help="Saida em JSON")
 
     args = parser.parse_args()
 
-    # Listar modelos
+    # --- Utilidades ---
     if args.list_models:
-        print("\nModelos disponiveis:\n")
-        for name, cfg in MODELS.items():
-            print(f"  {name:25s} {cfg['description']}")
-            print(f"  {'':25s} ID: {cfg['id']}")
-            print(f"  {'':25s} Max imagens: {cfg['max_images']} | "
-                  f"Max res: {cfg.get('max_resolution', 'N/A')}")
-            print()
+        if args.json:
+            print(json.dumps(MODELS, indent=2, ensure_ascii=False))
+        else:
+            print("\n  Modelos Disponiveis:\n")
+            for key, m in MODELS.items():
+                print(f"  {key:25s} {m['name']}")
+                print(f"  {'':25s} {m['description']}")
+                print(f"  {'':25s} Custo: {m['cost']}\n")
         return
 
-    # Listar formatos
-    if args.list_formats:
-        print("\nFormatos disponiveis:\n")
-        for name, cfg in IMAGE_FORMATS.items():
-            print(f"  {name:20s} {cfg['aspect_ratio']:8s} {cfg['description']}")
-        print("\nAliases aceitos:\n")
-        for alias, target in sorted(FORMAT_ALIASES.items()):
-            if alias != target:
-                print(f"  {alias:25s} -> {target}")
+    if args.list_styles:
+        styles = list_styles()
+        if args.json:
+            print(json.dumps(styles, indent=2, ensure_ascii=False))
+        else:
+            print("\n  Estilos Disponiveis:\n")
+            for key, s in styles.items():
+                print(f"  {key:20s} {s['name']}")
         return
 
-    # Modo analise
     if args.analyze:
         if not args.prompt:
-            print("ERRO: --prompt obrigatorio com --analyze")
+            print("ERRO: --analyze requer --prompt", file=sys.stderr)
             sys.exit(1)
-        analysis = analyze_prompt(args.prompt)
+        result = analyze_prompt(args.prompt)
         if args.json:
-            print(json.dumps(analysis, indent=2, ensure_ascii=False))
+            print(json.dumps(result, indent=2, ensure_ascii=False))
         else:
-            print("\nAnalise do prompt:\n")
-            for k, v in analysis.items():
-                if k != "analysis":
-                    print(f"  {k:20s} {v or 'auto'}")
+            print("\n  Analise do Prompt:\n")
+            for k, v in result.items():
+                print(f"  {k:30s} {v}")
         return
 
-    # Template ou prompt
-    template_context = None
-    if args.template:
-        from templates import get_template
-        tmpl = get_template(args.template)
-        if not tmpl:
-            print(f"ERRO: Template '{args.template}' nao encontrado")
-            print("Use: python templates.py --list")
-            sys.exit(1)
+    # --- Validacao ---
+    needs_prompt = args.mode in ("generate", "ultra", "core", "img2img", "inpaint", "search-replace")
+    needs_image = args.mode in ("img2img", "upscale", "upscale-creative", "remove-bg", "inpaint", "search-replace", "erase")
 
-        prompt = tmpl["prompt"]
-        if args.custom:
-            prompt = f"{prompt}. Additional specific details: {args.custom}"
-        template_context = tmpl.get("context", "")
-
-        if args.mode == DEFAULT_MODE and "mode" in tmpl:
-            args.mode = tmpl["mode"]
-        if args.format == DEFAULT_FORMAT and "suggested_format" in tmpl:
-            args.format = tmpl["suggested_format"]
-        if not args.lighting and "suggested_lighting" in tmpl:
-            args.lighting = tmpl["suggested_lighting"]
-        if args.humanization == DEFAULT_HUMANIZATION and "suggested_humanization" in tmpl:
-            args.humanization = tmpl["suggested_humanization"]
-    elif args.prompt:
-        prompt = args.prompt
-    else:
-        print("ERRO: Forneca --prompt ou --template")
-        print("Use --help para ver todas as opcoes")
+    if needs_prompt and not args.prompt:
+        print(f"ERRO: modo '{args.mode}' requer --prompt", file=sys.stderr)
+        sys.exit(1)
+    if needs_image and not args.image:
+        print(f"ERRO: modo '{args.mode}' requer --image", file=sys.stderr)
         sys.exit(1)
 
-    _check_dependencies()
+    # --- Execucao ---
+    aspect = resolve_aspect_ratio(args.aspect_ratio)
 
-    # Gerar
-    paths = generate(
-        prompt=prompt,
-        mode=args.mode,
-        format_name=args.format,
-        humanization=args.humanization,
-        lighting=args.lighting,
-        model_name=args.model,
-        num_images=args.variations,
-        template=args.template or "custom",
-        template_context=template_context,
-        output_dir=args.output,
-        skip_humanization=args.skip_humanization,
-        resolution=args.resolution,
-        person_generation=args.person_generation,
-        reference_images=args.reference_images,
-        shot_type=args.shot_type,
-        force_paid=args.force_paid,
+    print("=" * 60)
+    print("  STABILITY AI - Gerando Imagem")
+    print("=" * 60)
+    print(f"  Modo:           {args.mode}")
+    print(f"  Modelo:         {args.model}")
+    if args.style:
+        print(f"  Estilo:         {args.style}")
+    print(f"  Aspect Ratio:   {aspect}")
+    if args.image:
+        print(f"  Imagem input:   {args.image}")
+    print("=" * 60)
+    print()
+
+    results = generate_image(
+        prompt=args.prompt or "",
+        mode=args.mode, model=args.model, aspect_ratio=aspect,
+        style=args.style, negative_prompt=args.negative_prompt,
+        image_path=args.image, mask_path=args.mask,
+        search_prompt=args.search, strength=args.strength,
+        seed=args.seed, raw=args.raw, output_dir=args.output,
     )
 
-    if args.json and paths:
-        result = {
-            "generated": [str(p) for p in paths],
-            "count": len(paths),
-            "output_dir": str(paths[0].parent) if paths else None,
+    if args.json:
+        output = {
+            "generated": [str(r["path"]) for r in results],
+            "count": len(results),
+            "output_dir": str(results[0]["path"].parent) if results else None,
+            "details": [{
+                "path": str(r["path"]),
+                "size_kb": r["size_kb"],
+                "time_s": r["time_s"],
+                "seed": r.get("seed"),
+            } for r in results],
         }
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        print(json.dumps(output, indent=2, ensure_ascii=False))
+
+    if not results:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

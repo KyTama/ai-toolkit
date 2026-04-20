@@ -2,89 +2,103 @@
 title: Use Proper Test Setup for DBOS
 impact: LOW-MEDIUM
 impactDescription: Ensures consistent test results with proper DBOS lifecycle management
-tags: testing, go-test, setup, integration, mock
+tags: testing, jest, setup, integration, mock
 ---
 
 ## Use Proper Test Setup for DBOS
 
-DBOS applications can be tested with unit tests (mocking DBOSContext) or integration tests (real Postgres database).
+DBOS applications can be tested with unit tests (mocking DBOS) or integration tests (real Postgres database).
 
 **Incorrect (no lifecycle management between tests):**
 
-```go
+```typescript
 // Tests share state - results are inconsistent!
-func TestOne(t *testing.T) {
-	myWorkflow(ctx, "input")
-}
-func TestTwo(t *testing.T) {
-	// Previous test's state leaks into this test
-	myWorkflow(ctx, "input")
-}
+describe("tests", () => {
+  it("test one", async () => {
+    await myWorkflow("input");
+  });
+  it("test two", async () => {
+    // Previous test's state leaks into this test
+    await myWorkflow("input");
+  });
+});
 ```
 
 **Correct (unit testing with mocks):**
 
-The `DBOSContext` interface is fully mockable. Use a mocking library like `testify/mock` or `mockery`:
+```typescript
+// Mock DBOS - no Postgres required
+jest.mock("@dbos-inc/dbos-sdk", () => ({
+  DBOS: {
+    registerWorkflow: jest.fn((fn) => fn),
+    runStep: jest.fn((fn) => fn()),
+    setEvent: jest.fn(),
+    recv: jest.fn(),
+    startWorkflow: jest.fn(),
+    workflowID: "test-workflow-id",
+  },
+}));
 
-```go
-func TestWorkflow(t *testing.T) {
-	mockCtx := mocks.NewMockDBOSContext(t)
+describe("workflow unit tests", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
 
-	// Mock RunAsStep to return a canned value
-	mockCtx.On("RunAsStep", mockCtx, mock.Anything, mock.Anything).
-		Return("mock-result", nil)
-
-	result, err := myWorkflow(mockCtx, "input")
-	assert.NoError(t, err)
-	assert.Equal(t, "expected", result)
-
-	mockCtx.AssertExpectations(t)
-}
+  it("should process data", async () => {
+    jest.mocked(DBOS.recv).mockResolvedValue("success");
+    await myWorkflow("input");
+    expect(DBOS.setEvent).toHaveBeenCalledWith("status", "done");
+  });
+});
 ```
+
+Mock `registerWorkflow` to return the function directly (not wrapped with durable workflow code).
 
 **Correct (integration testing with Postgres):**
 
-```go
-func setupDBOS(t *testing.T) dbos.DBOSContext {
-	t.Helper()
-	databaseURL := os.Getenv("DBOS_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("DBOS_TEST_DATABASE_URL not set")
-	}
+```typescript
+import { DBOS, DBOSConfig } from "@dbos-inc/dbos-sdk";
+import { Client } from "pg";
 
-	ctx, err := dbos.NewDBOSContext(context.Background(), dbos.Config{
-		AppName:     "test-" + t.Name(),
-		DatabaseURL: databaseURL,
-	})
-	require.NoError(t, err)
-
-	dbos.RegisterWorkflow(ctx, myWorkflow)
-
-	err = dbos.Launch(ctx)
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		dbos.Shutdown(ctx, 10*time.Second)
-	})
-	return ctx
+async function resetDatabase(databaseUrl: string) {
+  const dbName = new URL(databaseUrl).pathname.slice(1);
+  const postgresDatabaseUrl = new URL(databaseUrl);
+  postgresDatabaseUrl.pathname = "/postgres";
+  const client = new Client({ connectionString: postgresDatabaseUrl.toString() });
+  await client.connect();
+  try {
+    await client.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await client.query(`CREATE DATABASE ${dbName}`);
+  } finally {
+    await client.end();
+  }
 }
 
-func TestWorkflowIntegration(t *testing.T) {
-	ctx := setupDBOS(t)
+describe("integration tests", () => {
+  beforeEach(async () => {
+    const databaseUrl = process.env.DBOS_TEST_DATABASE_URL;
+    if (!databaseUrl) throw Error("DBOS_TEST_DATABASE_URL must be set");
+    await DBOS.shutdown();
+    await resetDatabase(databaseUrl);
+    DBOS.setConfig({ name: "my-integration-test", systemDatabaseUrl: databaseUrl });
+    await DBOS.launch();
+  }, 10000);
 
-	handle, err := dbos.RunWorkflow(ctx, myWorkflow, "test-input")
-	require.NoError(t, err)
+  afterEach(async () => {
+    await DBOS.shutdown();
+  });
 
-	result, err := handle.GetResult()
-	require.NoError(t, err)
-	assert.Equal(t, "expected-output", result)
-}
+  it("should complete workflow", async () => {
+    const result = await myWorkflow("test-input");
+    expect(result).toBe("expected-output");
+  });
+});
 ```
 
 Key points:
-- Use `t.Cleanup` to ensure `Shutdown` is called after each test
-- Use unique `AppName` per test to avoid collisions
-- Mock `DBOSContext` for fast unit tests without Postgres
-- Use real Postgres for integration tests that verify durable behavior
+- Call `DBOS.shutdown()` before resetting and reconfiguring
+- Reset the database between tests for isolation
+- Set a generous `beforeEach` timeout (10s) for database setup
+- Use `DBOS.shutdown({ deregister: true })` if re-registering functions
 
-Reference: [Testing DBOS](https://docs.dbos.dev/golang/tutorials/testing)
+Reference: [Testing & Mocking](https://docs.dbos.dev/typescript/tutorials/testing)

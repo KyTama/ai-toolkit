@@ -1,158 +1,196 @@
----
-title: "Alerts | Apple Developer Documentation"
-source: https://developer.apple.com/design/human-interface-guidelines/alerts
+# Trackio Alerts
 
-# Alerts
+Alerts let you flag important training events directly from code. They are the primary mechanism for LLM agents to diagnose runs and iterate autonomously on ML experiments.
 
-An alert gives people critical information they need right away.
+Alerts are printed to the terminal, stored in the database, displayed in the dashboard, and optionally sent to webhooks (Slack/Discord).
 
-![A stylized representation of an alert mockup that includes a title, description, primary button, and secondary button. The image is tinted red to subtly reflect the red in the original six-color Apple logo.](https://docs-assets.developer.apple.com/published/89439ba152693e294fbb3298c00b2b48/components-alert-intro%402x.png)
+## Core API
 
-For example, an alert can tell people about a problem, warn them when their action might destroy data, and give them an opportunity to confirm a purchase or another important action they initiated.
+### trackio.alert()
+
+```python
+trackio.alert(
+    title="Loss divergence",                    # Short title (required)
+    text="Loss 5.2 still high after 200 steps", # Detailed description (optional)
+    level=trackio.AlertLevel.WARN,               # INFO, WARN, or ERROR (default: WARN)
+    webhook_url="https://hooks.slack.com/...",   # Per-alert webhook override (optional)
+)
+```
+
+### Alert Levels
+
+| Level | Usage |
+|-------|-------|
+| `trackio.AlertLevel.INFO` | Informational milestones (checkpoints saved, eval completed) |
+| `trackio.AlertLevel.WARN` | Potential issues (loss plateau, low accuracy, high gradient norm) |
+| `trackio.AlertLevel.ERROR` | Critical failures (NaN loss, divergence, OOM) |
+
+### Webhook Support
+
+Set a global webhook URL via `trackio.init()` or the `TRACKIO_WEBHOOK_URL` environment variable. Alerts are auto-formatted for Slack and Discord URLs.
+
+```python
+trackio.init(
+    project="my-project",
+    webhook_url="https://hooks.slack.com/services/...",
+    webhook_min_level=trackio.AlertLevel.WARN,  # Only send WARN+ to webhook
+)
+```
+
+Per-alert override:
 
-## [Best practices](https://developer.apple.com/design/human-interface-guidelines/alerts#Best-practices)
+```python
+trackio.alert(
+    title="Critical failure",
+    level=trackio.AlertLevel.ERROR,
+    webhook_url="https://hooks.slack.com/services/...",  # Overrides global URL
+)
+```
 
-**Use alerts sparingly.** Alerts give people important information, but they interrupt the current task to do so. Encourage people to pay attention to your alerts by making certain that each one offers only essential information and useful actions.
+Environment variables:
+- `TRACKIO_WEBHOOK_URL` — global webhook URL
+- `TRACKIO_WEBHOOK_MIN_LEVEL` — minimum level for webhook delivery (`info`, `warn`, `error`)
 
-**Avoid using an alert merely to provide information.** People don’t appreciate an interruption from an alert that’s informative, but not actionable. If you need to provide only information, prefer finding an alternative way to communicate it within the relevant context. For example, when a server connection is unavailable, Mail displays an indicator that people can choose to learn more.
+## Retrieving Alerts (CLI)
 
-**Avoid displaying alerts for common, undoable actions, even when they’re destructive.** For example, you don’t need to alert people about data loss every time they delete an email or file because they do so with the intention of discarding data, and they can undo the action. In comparison, when people take an uncommon destructive action that they can’t undo, it’s important to display an alert in case they initiated the action accidentally.
+```bash
+# List all alerts for a project
+trackio list alerts --project my-project --json
 
-**Avoid showing an alert when your app starts.** If you need to inform people about new or important information the moment they open your app, design a way to make the information easily discoverable. If your app detects a problem at startup, like no network connection, consider alternative ways to let people know. For example, you could show cached or placeholder data and a nonintrusive label that describes the problem.
+# Filter by run or level
+trackio list alerts --project my-project --run my-run --level error --json
 
-## [Anatomy](https://developer.apple.com/design/human-interface-guidelines/alerts#Anatomy)
+# Poll for new alerts since a timestamp (efficient for agents)
+trackio list alerts --project my-project --json --since "2025-06-01T12:00:00"
+```
 
-An alert is a modal view that can look different in different platforms and devices.
+### JSON Output Structure
 
-  * iOS 
-  * macOS 
-  * tvOS 
-  * visionOS 
-  * watchOS 
+```json
+{
+  "project": "my-project",
+  "run": null,
+  "level": null,
+  "since": "2025-06-01T12:00:00",
+  "alerts": [
+    {
+      "run": "run-name",
+      "title": "Loss divergence",
+      "text": "Loss 5.2 still high after 200 steps",
+      "level": "warn",
+      "step": 200,
+      "timestamp": "2025-06-01T12:05:30"
+    }
+  ]
+}
+```
 
+## Autonomous Agent Workflow
 
+The recommended pattern for an LLM agent running ML experiments:
 
-![An illustration of an alert in the middle of the screen on iPhone.](https://docs-assets.developer.apple.com/published/ec9df875e228750105a393c96279bea5/alert-ios%402x.png)
+### 1. Insert Alerts Into Training Code
 
-![An illustration of an alert in the middle of the screen on a Mac.](https://docs-assets.developer.apple.com/published/0dfc6fd9de495ce3b7201169d829d760/alert-macos%402x.png)
-
-![An illustration of an alert on tvOS.](https://docs-assets.developer.apple.com/published/63dde83c2b156231420f095a4d9dfae3/alert-tvos%402x.jpg)
-
-![An illustration of an alert on Apple Vision Pro.](https://docs-assets.developer.apple.com/published/1abb6467cc401af501648da039b2b317/alert-visionos%402x.png)
-
-![An illustration of an alert on Apple Watch.](https://docs-assets.developer.apple.com/published/a452534204f5ddb4aaa6ba7679946f2e/alert-watchos%402x.png)
-
-## [Content](https://developer.apple.com/design/human-interface-guidelines/alerts#Content)
-
-In all platforms, alerts display a title, optional informative text, and up to three buttons. On some platforms, alerts can include additional elements.
-
-  * In iOS, iPadOS, macOS, and visionOS, an alert can include a text field.
-
-  * Alerts in macOS and visionOS can include an icon and an accessory view.
-
-  * macOS alerts can add a suppression [checkbox](https://developer.apple.com/design/human-interface-guidelines/toggles#Checkboxes) and a [Help button](https://developer.apple.com/design/human-interface-guidelines/buttons#Help-buttons).
-
-
-
-
-**In all alert copy, be direct, and use a neutral, approachable tone.** Alerts often describe problems and serious situations, so avoid being oblique or accusatory, or masking the severity of the issue.
-
-**Write a title that clearly and succinctly describes the situation.** You need to help people quickly understand the situation, so be complete and specific, without being verbose. As much as possible, describe what happened, the context in which it happened, and why. Avoid writing a title that doesn’t convey useful information — like “Error” or “Error 329347 occurred” — but also avoid overly long titles that wrap to more than two lines. If the title is a complete sentence, use [sentence-style capitalization](https://help.apple.com/applestyleguide/#/apsgb744e4a3?sub=apdca93e113f1d64) and appropriate ending punctuation. If the title is a sentence fragment, use title-style capitalization, and don’t add ending punctuation.
-
-**Include informative text only if it adds value.** If you need to add an informative message, keep it as short as possible, using complete sentences, sentence-style capitalization, and appropriate punctuation.
-
-**Avoid explaining alert buttons.** If your alert text and button titles are clear, you don’t need to explain what the buttons do. In rare cases where you need to provide guidance on choosing a button, use a term like _choose_ to account for people’s current device and interaction method, and refer to a button using its exact title without quotes. For guidance, see [Buttons](https://developer.apple.com/design/human-interface-guidelines/alerts#Buttons).
-
-**If supported, include a text field only if you need people’s input to resolve the situation.** For example, you might need to present a secure text field to receive a password.
-
-## [Buttons](https://developer.apple.com/design/human-interface-guidelines/alerts#Buttons)
-
-**Create succinct, logical button titles.** Aim for a one- or two-word title that describes the result of selecting the button. Prefer verbs and verb phrases that relate directly to the alert text — for example, “View All,” “Reply,” or “Ignore.” In informational alerts only, you can use “OK” for acceptance, avoiding “Yes” and “No.” Always use “Cancel” to title a button that cancels the alert’s action. As with all button titles, use [title-style capitalization](https://help.apple.com/applestyleguide/#/apsgb744e4a3?sub=apdca93e113f1d64) and no ending punctuation.
-
-**Avoid using OK as the default button title unless the alert is purely informational.** The meaning of “OK” can be unclear even in alerts that ask people to confirm that they want to do something. For example, does “OK” mean “OK, I want to complete the action” or “OK, I now understand the negative results my action would have caused”? A specific button title like “Erase,” “Convert,” “Clear,” or “Delete” helps people understand the action they’re taking.
-
-**Place buttons where people expect.** In general, place the button people are most likely to choose on the trailing side in a row of buttons or at the top in a stack of buttons. Always place the default button on the trailing side of a row or at the top of a stack. Cancel buttons are typically on the leading side of a row or at the bottom of a stack.
-
-**Use the destructive style to identify a button that performs a destructive action people didn’t deliberately choose.** For example, when people deliberately choose a destructive action — such as Empty Trash — the resulting alert doesn’t apply the destructive style to the Empty Trash button because the button performs the person’s original intent. In this scenario, the convenience of pressing Return to confirm the deliberately chosen Empty Trash action outweighs the benefit of reaffirming that the button is destructive. In contrast, people appreciate an alert that draws their attention to a button that can perform a destructive action they didn’t originally intend.
-
-**If there’s a destructive action, include a Cancel button to give people a clear, safe way to avoid the action.** Always use the title “Cancel” for a button that cancels an alert’s action. Note that you don’t want to make a Cancel button the default button. If you want to encourage people to read an alert and not just automatically press Return to dismiss it, avoid making any button the default button. Similarly, if you must display an alert with a single button that’s also the default, use a Done button, not a Cancel button.
-
-**Provide alternative ways to cancel an alert when it makes sense.** In addition to choosing a Cancel button, people appreciate using keyboard shortcuts or other quick ways to cancel an onscreen alert. For example:
-
-Action| Platform  
----|---  
-Exit to the Home Screen| iOS, iPadOS  
-Pressing Escape (Esc) or Command-Period (.) on an attached keyboard| iOS, iPadOS, macOS, visionOS  
-Pressing Menu on the remote| tvOS  
-  
-## [Platform considerations](https://developer.apple.com/design/human-interface-guidelines/alerts#Platform-considerations)
-
- _No additional considerations for tvOS or watchOS._
-
-### [iOS, iPadOS](https://developer.apple.com/design/human-interface-guidelines/alerts#iOS-iPadOS)
-
-**Use an action sheet — not an alert — to offer choices related to an intentional action.** For example, when people cancel the Mail message they’re editing, an action sheet provides three choices: delete the edits (or the entire draft), save the draft, or return to editing. Although an alert can also help people confirm or cancel an action that has destructive consequences, it doesn’t provide additional choices related to the action. For guidance, see [Action sheets](https://developer.apple.com/design/human-interface-guidelines/action-sheets).
-
-**When possible, avoid displaying an alert that scrolls.** Although an alert might scroll if the text size is large enough, be sure to minimize the potential for scrolling by keeping alert titles short and including a brief message only when necessary.
-
-### [macOS](https://developer.apple.com/design/human-interface-guidelines/alerts#macOS)
-
-macOS automatically displays your app icon in an alert, but you can supply an alternative icon or symbol. In addition, macOS lets you:
-
-  * Configure repeating alerts to let people suppress subsequent occurrences of the same alert.
-
-  * Append a custom view if it’s necessary to provide additional information (for developer guidance, see [`accessoryView`](https://developer.apple.com/documentation/AppKit/NSAlert/accessoryView)).
-
-  * Include a Help button that opens your help documentation (see [Help buttons](https://developer.apple.com/design/human-interface-guidelines/buttons#Help-buttons)).
-
-
-
-
-**Use a caution symbol sparingly.** Using a caution symbol like `exclamationmark.triangle` too frequently in your alerts diminishes its significance. Use the symbol only when extra attention is really needed, as when confirming an action that might result in unexpected loss of data. Don’t use the symbol for tasks whose only purpose is to overwrite or remove data, such as a save or empty trash.
-
-### [visionOS](https://developer.apple.com/design/human-interface-guidelines/alerts#visionOS)
-
-When your app is running in the Shared Space, visionOS displays an alert in front of the app’s window, slightly forward along the z-axis.
-
-Video with custom controls. 
-
-Content description: A video of an alert in the Freeform app running in the Shared Space in visionOS. When the video plays, someone chooses to permanently delete a recently deleted Freeform board. An alert then appears in front of the Freeform window to ask for confirmation. 
-
-Play 
-
-If someone moves a window without dismissing its alert, the alert remains anchored to the window. If your app is running in a Full Space, the system displays the alert centered in the wearer’s [field of view](https://developer.apple.com/design/human-interface-guidelines/spatial-layout#Field-of-view).
-
-Video with custom controls. 
-
-Content description: A video of an alert in the Freeform app running in the Shared Space in visionOS. When the video plays, someone chooses to permanently delete a recently deleted Freeform board. An alert then appears in front of the Freeform window to ask for confirmation. The alert is not dismissed and remains anchored to the Freeform window as it’s moved around the Shared Space. 
-
-Play 
-
-If you need to display an accessory view in a visionOS alert, create a view that has a maximum height of 154 pt and a 16-pt corner radius.
-
-## [Resources](https://developer.apple.com/design/human-interface-guidelines/alerts#Resources)
-
-#### [Related](https://developer.apple.com/design/human-interface-guidelines/alerts#Related)
-
-[Modality](https://developer.apple.com/design/human-interface-guidelines/modality)
-
-[Action sheets](https://developer.apple.com/design/human-interface-guidelines/action-sheets)
-
-[Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets)
-
-#### [Developer documentation](https://developer.apple.com/design/human-interface-guidelines/alerts#Developer-documentation)
-
-[`alert(_:isPresented:actions:)`](https://developer.apple.com/documentation/SwiftUI/View/alert\(_:isPresented:actions:\)-1bkka) — SwiftUI
-
-[`UIAlertController`](https://developer.apple.com/documentation/UIKit/UIAlertController) — UIKit
-
-[`NSAlert`](https://developer.apple.com/documentation/AppKit/NSAlert) — AppKit
-
-## [Change log](https://developer.apple.com/design/human-interface-guidelines/alerts#Change-log)
-
-Date| Changes  
----|---  
-February 2, 2024| Enhanced guidance for using default and Cancel buttons.  
-September 12, 2023| Added anatomy artwork for visionOS.  
-June 21, 2023| Updated to include guidance for visionOS.  
-  
+Add diagnostic `trackio.alert()` calls for conditions the agent should react to:
+
+```python
+import trackio
+
+trackio.init(project="hyperparam-sweep", config={"lr": lr, "batch_size": bs})
+
+for step in range(num_steps):
+    loss = train_step()
+    trackio.log({"loss": loss, "step": step})
+
+    if step > 200 and loss > 5.0:
+        trackio.alert(
+            title="Loss divergence",
+            text=f"Loss {loss:.4f} still above 5.0 after {step} steps — learning rate may be too high",
+            level=trackio.AlertLevel.ERROR,
+        )
+
+    if step > 500 and loss_delta < 0.001:
+        trackio.alert(
+            title="Training stall",
+            text=f"Loss barely changed over last 100 steps (delta={loss_delta:.6f})",
+            level=trackio.AlertLevel.WARN,
+        )
+
+    if math.isnan(loss):
+        trackio.alert(
+            title="NaN loss",
+            text="Loss became NaN — training is broken",
+            level=trackio.AlertLevel.ERROR,
+        )
+        break
+
+trackio.finish()
+```
+
+### 2. Monitor Alerts
+
+Alerts are automatically printed to the terminal when fired. If the agent is watching the training script's output (e.g. running in the foreground or tailing logs), it will see alerts immediately — no polling needed.
+
+For background or detached runs, poll for alerts via CLI:
+
+```bash
+# Poll for alerts (run periodically)
+trackio list alerts --project hyperparam-sweep --json --since "2025-06-01T00:00:00"
+```
+
+### 3. Inspect Metrics Around the Alert
+
+When an alert fires, use `trackio get snapshot` to see all metrics at that point:
+
+```bash
+# Alert fired at step 200 — get all metrics in a ±5 step window
+trackio get snapshot --project hyperparam-sweep --run run-1 --around 200 --window 5 --json
+
+# Or inspect a single metric around the alert's timestamp
+trackio get metric --project hyperparam-sweep --run run-1 --metric loss --around 200 --window 10 --json
+```
+
+### 4. React and Iterate
+
+Based on alerts:
+- **ERROR alerts** → stop the run, adjust hyperparameters, relaunch
+- **WARN alerts** → inspect metrics with `trackio get snapshot ...`, decide whether to intervene
+- **INFO alerts** → note progress, continue monitoring
+
+### 5. Compare Across Runs
+
+```bash
+# Check metrics from previous runs
+trackio get run --project hyperparam-sweep --run run-1 --json
+trackio get metric --project hyperparam-sweep --run run-1 --metric loss --json
+
+# Launch new run with adjusted config
+python train.py --lr 5e-5
+```
+
+## Using Alerts with Transformers / TRL
+
+When using `report_to="trackio"`, you don't control the training loop directly. Use a `TrainerCallback` to fire alerts:
+
+```python
+from transformers import TrainerCallback
+
+class AlertCallback(TrainerCallback):
+    def on_log(self, args, state, control, logs=None, **kwargs):
+        if "trackio" not in args.report_to:
+            return
+        if logs and "loss" in logs:
+            if logs["loss"] > 5.0 and state.global_step > 100:
+                trackio.alert(
+                    title="High loss",
+                    text=f"Loss {logs['loss']:.4f} at step {state.global_step}",
+                    level=trackio.AlertLevel.ERROR,
+                )
+
+trainer = SFTTrainer(
+    model=model,
+    args=SFTConfig(output_dir="./out", report_to="trackio"),
+    callbacks=[AlertCallback()],
+    ...
+)
+```

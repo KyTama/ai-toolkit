@@ -1,61 +1,67 @@
 ---
-title: Use DBOS Decorators with Classes
+title: Use DBOS with Class Instances
 impact: MEDIUM
-impactDescription: Enables stateful workflow patterns with class instances
-tags: classes, dbos_class, instance, oop
+impactDescription: Enables configurable workflow instances with recovery support
+tags: pattern, class, instance, ConfiguredInstance
 ---
 
-## Use DBOS Decorators with Classes
+## Use DBOS with Class Instances
 
-DBOS decorators work with class methods. Workflow classes must inherit from `DBOSConfiguredInstance`.
+Class instance methods can be workflows and steps. Classes with workflow methods must extend `ConfiguredInstance` to enable recovery.
 
-**Incorrect (missing class setup):**
+**Incorrect (instance workflows without ConfiguredInstance):**
 
-```python
-class MyService:
-    def __init__(self, url):
-        self.url = url
+```typescript
+class MyWorker {
+  constructor(private config: any) {}
 
-    @DBOS.workflow()  # Won't work without proper setup
-    def fetch_data(self):
-        return self.fetch()
+  @DBOS.workflow()
+  async processTask(task: string) {
+    // Recovery won't work - DBOS can't find the instance after restart
+  }
+}
 ```
 
-**Correct (proper class setup):**
+**Correct (extending ConfiguredInstance):**
 
-```python
-from dbos import DBOS, DBOSConfiguredInstance
+```typescript
+import { DBOS, ConfiguredInstance } from "@dbos-inc/dbos-sdk";
 
-@DBOS.dbos_class()
-class URLFetcher(DBOSConfiguredInstance):
-    def __init__(self, url: str):
-        self.url = url
-        # instance_name must be unique and passed to super()
-        super().__init__(instance_name=url)
+class MyWorker extends ConfiguredInstance {
+  cfg: WorkerConfig;
 
-    @DBOS.workflow()
-    def fetch_workflow(self):
-        return self.fetch_url()
+  constructor(name: string, config: WorkerConfig) {
+    super(name); // Unique name required for recovery
+    this.cfg = config;
+  }
 
-    @DBOS.step()
-    def fetch_url(self):
-        return requests.get(self.url).text
+  override async initialize(): Promise<void> {
+    // Optional: validate config at DBOS.launch() time
+  }
 
-# Instantiate BEFORE DBOS.launch()
-example_fetcher = URLFetcher("https://example.com")
-api_fetcher = URLFetcher("https://api.example.com")
+  @DBOS.workflow()
+  async processTask(task: string): Promise<void> {
+    // Can use this.cfg safely - instance is recoverable
+    const result = await DBOS.runStep(
+      () => fetch(this.cfg.apiUrl).then(r => r.text()),
+      { name: "callApi" }
+    );
+  }
+}
 
-if __name__ == "__main__":
-    DBOS.launch()
-    print(example_fetcher.fetch_workflow())
+// Create instances BEFORE DBOS.launch()
+const worker1 = new MyWorker("worker-us", { apiUrl: "https://us.api.com" });
+const worker2 = new MyWorker("worker-eu", { apiUrl: "https://eu.api.com" });
+
+// Then launch
+await DBOS.launch();
 ```
 
-Requirements:
-- Class must be decorated with `@DBOS.dbos_class()`
-- Class must inherit from `DBOSConfiguredInstance`
-- `instance_name` must be unique and passed to `super().__init__()`
-- All instances must be created before `DBOS.launch()`
+Key requirements:
+- `ConfiguredInstance` constructor requires a unique `name` per class
+- All instances must be created **before** `DBOS.launch()`
+- The `initialize()` method is called during launch for validation
+- Use `DBOS.runStep` inside instance workflows for step operations
+- Event registration decorators like `@DBOS.scheduled` cannot be applied to instance methods
 
-Steps can be added to any class without these requirements.
-
-Reference: [Python Classes](https://docs.dbos.dev/python/tutorials/classes)
+Reference: [Using TypeScript Objects](https://docs.dbos.dev/typescript/tutorials/instantiated-objects)

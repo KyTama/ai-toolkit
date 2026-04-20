@@ -73,5 +73,14 @@ for skill_path in /tmp/awesome-skills-update/skills/*/; do
 done
 
 rm -rf /tmp/awesome-skills-update
+echo "Awesome skills updated."
+
+echo ""
+echo "=== Updating agent-skills (Addy Osmani) ==="
+git clone --depth=1 https://github.com/addyosmani/agent-skills.git /tmp/agent-skills-update
+cp -r /tmp/agent-skills-update/skills/. "$KIT_DIR/.agent/skills/"
+rm -rf /tmp/agent-skills-update
+echo "Agent skills updated."
+
 echo ""
 echo "=== Done ==="

@@ -1,263 +1,107 @@
-# Schema do Banco SQLite — instagram.db
+# Schema do Banco de Dados - Sentinel
 
-Localização: `C:\Users\renat\skills\instagram\data\instagram.db`
-Modo: WAL (Write-Ahead Logging) com foreign keys habilitadas.
+Banco: `data/sentinel.db` (SQLite, WAL mode)
 
-## Diagrama ER
+## Tabelas
 
-```
-┌──────────────┐       ┌──────────────┐       ┌──────────────┐
-│   accounts   │       │    posts     │       │  templates   │
-├──────────────┤       ├──────────────┤       ├──────────────┤
-│ id (PK)      │──┐    │ id (PK)      │    ┌──│ id (PK)      │
-│ ig_user_id   │  │    │ account_id(FK)│◄───┤  │ name (UNIQUE)│
-│ username     │  │    │ media_type   │    │  │ caption_tpl  │
-│ account_type │  │    │ media_url    │    │  │ hashtag_set  │
-│ access_token │  │    │ local_path   │    │  │ default_time │
-│ token_exp    │  │    │ caption      │    │  │ created_at   │
-│ fb_page_id   │  │    │ hashtags     │    │  └──────────────┘
-│ app_id       │  │    │ template_id(FK)│◄──┘
-│ app_secret   │  │    │ status       │
-│ is_active    │  │    │ scheduled_at │
-│ created_at   │  │    │ published_at │
-└──────────────┘  │    │ ig_media_id  │
-                  │    │ ig_container │
-                  │    │ permalink    │
-                  │    │ error_msg    │
-                  │    │ created_at   │
-                  │    └──────────────┘
-                  │
-                  │    ┌──────────────┐
-                  ├───►│  comments    │
-                  │    ├──────────────┤
-                  │    │ id (PK)      │
-                  │    │ account_id(FK)│
-                  │    │ ig_comment_id│
-                  │    │ ig_media_id  │
-                  │    │ username     │
-                  │    │ text         │
-                  │    │ timestamp    │
-                  │    │ replied      │
-                  │    │ reply_text   │
-                  │    │ hidden       │
-                  │    └──────────────┘
-                  │
-                  │    ┌──────────────┐
-                  ├───►│  insights    │
-                  │    ├──────────────┤
-                  │    │ id (PK)      │
-                  │    │ account_id(FK)│
-                  │    │ ig_media_id  │
-                  │    │ metric_name  │
-                  │    │ metric_value │
-                  │    │ period       │
-                  │    │ fetched_at   │
-                  │    │ raw_json     │
-                  │    └──────────────┘
-                  │
-                  │    ┌──────────────────┐
-                  ├───►│  user_insights   │
-                  │    ├──────────────────┤
-                  │    │ id (PK)          │
-                  │    │ account_id (FK)  │
-                  │    │ metric_name      │
-                  │    │ metric_value     │
-                  │    │ period           │
-                  │    │ end_time         │
-                  │    │ fetched_at       │
-                  │    └──────────────────┘
-                  │
-                  │    ┌──────────────────┐
-                  ├───►│ hashtag_searches │
-                  │    ├──────────────────┤
-                  │    │ id (PK)          │
-                  │    │ account_id (FK)  │
-                  │    │ hashtag          │
-                  │    │ ig_hashtag_id    │
-                  │    │ searched_at      │
-                  │    └──────────────────┘
-                  │
-                  │    ┌──────────────┐
-                  └───►│ action_log   │
-                       ├──────────────┤
-                       │ id (PK)      │
-                       │ account_id   │
-                       │ action       │
-                       │ params (JSON)│
-                       │ result (JSON)│
-                       │ confirmed    │
-                       │ rate_remain  │
-                       │ created_at   │
-                       └──────────────┘
-```
+### audit_runs
+Cada execucao de auditoria.
 
-## Tabelas Detalhadas
+| Coluna | Tipo | Descricao |
+|--------|------|-----------|
+| id | INTEGER PK | Auto-increment |
+| started_at | TEXT | Timestamp ISO 8601 |
+| completed_at | TEXT | Timestamp conclusao |
+| skills_scanned | INTEGER | Quantidade de skills |
+| total_findings | INTEGER | Total de findings |
+| overall_score | REAL | Score medio do ecossistema |
+| report_path | TEXT | Path do relatorio .md |
+| status | TEXT | running / completed / failed |
 
-### accounts
-Armazena contas Instagram configuradas. Multi-conta pronta desde o dia 1.
+### skill_snapshots
+Estado de cada skill em cada auditoria.
 
-| Campo | Tipo | Constraint | Descrição |
-|-------|------|------------|-----------|
-| id | INTEGER | PK | Auto-increment |
-| ig_user_id | TEXT | UNIQUE NOT NULL | ID do usuário IG na Graph API |
-| username | TEXT | | @username |
-| account_type | TEXT | | BUSINESS, MEDIA_CREATOR |
-| access_token | TEXT | NOT NULL | Token longo (60 dias) |
-| token_expires_at | TEXT | | ISO 8601 datetime |
-| facebook_page_id | TEXT | | ID da Facebook Page vinculada |
-| app_id | TEXT | | Meta App ID |
-| app_secret | TEXT | | Meta App Secret |
-| is_active | INTEGER | DEFAULT 1 | Conta ativa (1) ou desativada (0) |
-| created_at | TEXT | DEFAULT now | Timestamp de criação |
+| Coluna | Tipo | Descricao |
+|--------|------|-----------|
+| id | INTEGER PK | Auto-increment |
+| audit_run_id | INTEGER FK | Ref audit_runs |
+| skill_name | TEXT | Nome da skill |
+| skill_path | TEXT | Path no filesystem |
+| version | TEXT | Versao do SKILL.md |
+| file_count | INTEGER | Arquivos Python |
+| line_count | INTEGER | Total de linhas |
+| overall_score | REAL | Score composto |
+| code_quality | REAL | Score qualidade |
+| security | REAL | Score seguranca |
+| performance | REAL | Score performance |
+| governance | REAL | Score governanca |
+| documentation | REAL | Score documentacao |
+| dependencies | REAL | Score dependencias |
+| raw_metrics | TEXT | JSON com metricas detalhadas |
 
-### posts
-Pipeline de conteúdo com status machine.
+### findings
+Problemas e recomendacoes individuais.
 
-| Campo | Tipo | Constraint | Descrição |
-|-------|------|------------|-----------|
-| id | INTEGER | PK | Auto-increment |
-| account_id | INTEGER | FK → accounts | Conta associada |
-| media_type | TEXT | | PHOTO, VIDEO, CAROUSEL, REEL, STORY |
-| media_url | TEXT | | URL pública (após upload Imgur) |
-| local_path | TEXT | | Caminho local original |
-| caption | TEXT | | Texto do post |
-| hashtags | TEXT | | JSON array de hashtags |
-| template_id | INTEGER | FK → templates | Template usado (opcional) |
-| status | TEXT | DEFAULT 'draft' | draft, approved, scheduled, container_created, published, failed |
-| scheduled_at | TEXT | | Datetime agendado (ISO 8601) |
-| published_at | TEXT | | Datetime efetivo de publicação |
-| ig_media_id | TEXT | | ID retornado pela API após publicar |
-| ig_container_id | TEXT | | Container ID para recovery do 2-step |
-| permalink | TEXT | | URL do post no Instagram |
-| error_msg | TEXT | | Mensagem de erro se failed |
-| created_at | TEXT | DEFAULT now | Timestamp de criação |
+| Coluna | Tipo | Descricao |
+|--------|------|-----------|
+| id | INTEGER PK | Auto-increment |
+| audit_run_id | INTEGER FK | Ref audit_runs |
+| skill_name | TEXT | Skill afetada |
+| dimension | TEXT | code_quality/security/etc |
+| severity | TEXT | critical/high/medium/low/info |
+| category | TEXT | Categoria especifica |
+| title | TEXT | Titulo curto |
+| description | TEXT | Descricao detalhada |
+| file_path | TEXT | Arquivo afetado |
+| line_number | INTEGER | Linha afetada |
+| recommendation | TEXT | Sugestao de correcao |
+| effort | TEXT | low/medium/high |
+| impact | TEXT | low/medium/high |
 
-**Índices:** `idx_posts_status`, `idx_posts_account`, `idx_posts_ig_media`
+### skill_recommendations
+Sugestoes de novas skills.
 
-### comments
-Comentários dos posts, com tracking de respostas.
+| Coluna | Tipo | Descricao |
+|--------|------|-----------|
+| id | INTEGER PK | Auto-increment |
+| audit_run_id | INTEGER FK | Ref audit_runs |
+| suggested_name | TEXT | Nome sugerido |
+| rationale | TEXT | Justificativa |
+| capabilities | TEXT | JSON array de capacidades |
+| priority | TEXT | critical/high/medium/low |
+| skill_md_draft | TEXT | Rascunho de SKILL.md |
 
-| Campo | Tipo | Constraint | Descrição |
-|-------|------|------------|-----------|
-| id | INTEGER | PK | Auto-increment |
-| account_id | INTEGER | FK → accounts | Conta associada |
-| ig_comment_id | TEXT | UNIQUE | ID do comentário na Graph API |
-| ig_media_id | TEXT | | ID da mídia relacionada |
-| username | TEXT | | @username do autor |
-| text | TEXT | | Conteúdo do comentário |
-| timestamp | TEXT | | Datetime ISO 8601 |
-| replied | INTEGER | DEFAULT 0 | Se já foi respondido (0/1) |
-| reply_text | TEXT | | Texto da resposta dada |
-| hidden | INTEGER | DEFAULT 0 | Se está oculto (0/1) |
+### score_history
+Historico de scores para analise de tendencias.
 
-### insights
-Métricas individuais de cada mídia.
-
-| Campo | Tipo | Constraint | Descrição |
-|-------|------|------------|-----------|
-| id | INTEGER | PK | Auto-increment |
-| account_id | INTEGER | FK → accounts | Conta associada |
-| ig_media_id | TEXT | | ID da mídia |
-| metric_name | TEXT | | impressions, reach, engagement, saved, video_views |
-| metric_value | REAL | | Valor numérico da métrica |
-| period | TEXT | | lifetime, day, week, days_28 |
-| fetched_at | TEXT | DEFAULT now | Quando foi buscado |
-| raw_json | TEXT | | Resposta completa da API (preservada) |
-
-**Índice:** `idx_insights_media`
-
-### user_insights
-Métricas agregadas da conta (não por mídia).
-
-| Campo | Tipo | Constraint | Descrição |
-|-------|------|------------|-----------|
-| id | INTEGER | PK | Auto-increment |
-| account_id | INTEGER | FK → accounts | Conta associada |
-| metric_name | TEXT | | follower_count, reach, impressions, profile_views |
-| metric_value | REAL | | Valor numérico |
-| period | TEXT | | day, week, days_28 |
-| end_time | TEXT | | Fim do período ISO 8601 |
-| fetched_at | TEXT | DEFAULT now | Quando foi buscado |
-
-### templates
-Templates reutilizáveis para captions e hashtags.
-
-| Campo | Tipo | Constraint | Descrição |
-|-------|------|------------|-----------|
-| id | INTEGER | PK | Auto-increment |
-| name | TEXT | UNIQUE NOT NULL | Nome do template (ex: "promo") |
-| caption_template | TEXT | | Template com {variáveis} |
-| hashtag_set | TEXT | | JSON array de hashtags |
-| default_schedule_time | TEXT | | Horário padrão (HH:MM) |
-| created_at | TEXT | DEFAULT now | Timestamp de criação |
-
-### hashtag_searches
-Tracking de buscas de hashtag (para respeitar limite de 30/semana).
-
-| Campo | Tipo | Constraint | Descrição |
-|-------|------|------------|-----------|
-| id | INTEGER | PK | Auto-increment |
-| account_id | INTEGER | FK → accounts | Conta associada |
-| hashtag | TEXT | | Hashtag pesquisada |
-| ig_hashtag_id | TEXT | | ID retornado pela API |
-| searched_at | TEXT | DEFAULT now | Timestamp da pesquisa |
+| Coluna | Tipo | Descricao |
+|--------|------|-----------|
+| id | INTEGER PK | Auto-increment |
+| audit_run_id | INTEGER FK | Ref audit_runs |
+| skill_name | TEXT | Nome da skill |
+| dimension | TEXT | Dimensao |
+| score | REAL | Score registrado |
+| recorded_at | TEXT | Timestamp |
 
 ### action_log
-Audit log de todas as ações que modificam dados.
+Auto-governanca do sentinel.
 
-| Campo | Tipo | Constraint | Descrição |
-|-------|------|------------|-----------|
-| id | INTEGER | PK | Auto-increment |
-| account_id | INTEGER | | Conta associada (pode ser NULL) |
-| action | TEXT | NOT NULL | Nome da ação (publish_photo, delete_comment, etc.) |
-| params | TEXT | | JSON com parâmetros da ação |
-| result | TEXT | | JSON com resultado |
-| confirmed | INTEGER | | Se foi confirmado pelo usuário (0/1/NULL) |
-| rate_remaining | TEXT | | JSON com rate limits restantes |
-| created_at | TEXT | DEFAULT now | Timestamp da ação |
+| Coluna | Tipo | Descricao |
+|--------|------|-----------|
+| id | INTEGER PK | Auto-increment |
+| action | TEXT | Tipo de acao |
+| params | TEXT | JSON com parametros |
+| result | TEXT | JSON com resultado |
+| created_at | TEXT | Timestamp |
 
-**Índice:** `idx_action_log_created`
+## Indices
 
-## Queries Comuns
-
-### Contar publicações hoje
-```sql
-SELECT COUNT(*) FROM action_log
-WHERE action LIKE 'publish_%' AND created_at >= date('now')
-```
-
-### Posts não publicados prontos para processar
-```sql
-SELECT * FROM posts
-WHERE status IN ('approved', 'scheduled', 'container_created')
-AND (scheduled_at IS NULL OR scheduled_at <= datetime('now'))
-ORDER BY created_at
-```
-
-### Engajamento médio por tipo de mídia
-```sql
-SELECT p.media_type,
-       AVG(i.metric_value) as avg_engagement
-FROM posts p
-JOIN insights i ON i.ig_media_id = p.ig_media_id
-WHERE i.metric_name = 'engagement'
-GROUP BY p.media_type
-```
-
-### Comentários não respondidos
-```sql
-SELECT c.*, p.permalink
-FROM comments c
-JOIN posts p ON p.ig_media_id = c.ig_media_id
-WHERE c.replied = 0
-ORDER BY c.timestamp DESC
-```
-
-### Hashtags usadas esta semana
-```sql
-SELECT DISTINCT hashtag, COUNT(*) as searches
-FROM hashtag_searches
-WHERE searched_at >= datetime('now', '-7 days')
-GROUP BY hashtag
-ORDER BY searches DESC
-```
+- `idx_snapshots_run` - skill_snapshots(audit_run_id)
+- `idx_snapshots_skill` - skill_snapshots(skill_name)
+- `idx_findings_run` - findings(audit_run_id)
+- `idx_findings_skill` - findings(skill_name)
+- `idx_findings_severity` - findings(severity)
+- `idx_findings_dim` - findings(dimension)
+- `idx_history_skill` - score_history(skill_name)
+- `idx_history_time` - score_history(recorded_at)
+- `idx_action_log_time` - action_log(created_at)

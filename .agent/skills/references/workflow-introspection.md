@@ -1,64 +1,70 @@
 ---
 title: List and Inspect Workflows
-impact: MEDIUM
+impact: CRITICAL
 impactDescription: Enables monitoring and debugging of workflow executions
 tags: workflow, list, inspect, status, monitoring
 ---
 
 ## List and Inspect Workflows
 
-Use `dbos.ListWorkflows` to query workflow executions by status, name, time range, and other criteria.
+Use `DBOS.listWorkflows` to query workflow executions by status, name, time range, and other criteria.
 
 **Incorrect (no monitoring of workflow state):**
 
-```go
+```typescript
 // Start workflow with no way to check on it later
-dbos.RunWorkflow(ctx, processTask, "data")
+await DBOS.startWorkflow(processTask)("data");
 // If something goes wrong, no way to find or debug it
 ```
 
 **Correct (listing and inspecting workflows):**
 
-```go
+```typescript
 // List workflows by status
-erroredWorkflows, err := dbos.ListWorkflows(ctx,
-	dbos.WithStatus([]dbos.WorkflowStatusType{dbos.WorkflowStatusError}),
-)
+const erroredWorkflows = await DBOS.listWorkflows({
+  status: "ERROR",
+});
 
-for _, wf := range erroredWorkflows {
-	fmt.Printf("Workflow %s: %s - %v\n", wf.ID, wf.Name, wf.Error)
+for (const wf of erroredWorkflows) {
+  console.log(`Workflow ${wf.workflowID}: ${wf.workflowName} - ${wf.error}`);
 }
 ```
 
 List workflows with multiple filters:
 
-```go
-workflows, err := dbos.ListWorkflows(ctx,
-	dbos.WithName("processOrder"),
-	dbos.WithStatus([]dbos.WorkflowStatusType{dbos.WorkflowStatusSuccess}),
-	dbos.WithLimit(100),
-	dbos.WithSortDesc(),
-	dbos.WithLoadOutput(true),
-)
+```typescript
+const workflows = await DBOS.listWorkflows({
+  workflowName: "processOrder",
+  status: "SUCCESS",
+  limit: 100,
+  sortDesc: true,
+  loadOutput: true,
+});
+```
+
+List enqueued workflows:
+
+```typescript
+const queued = await DBOS.listQueuedWorkflows({
+  queueName: "task_queue",
+});
 ```
 
 List workflow steps:
 
-```go
-steps, err := dbos.GetWorkflowSteps(ctx, workflowID)
-for _, step := range steps {
-	fmt.Printf("Step %d: %s\n", step.StepID, step.StepName)
-	if step.Error != nil {
-		fmt.Printf("  Error: %v\n", step.Error)
-	}
-	if step.ChildWorkflowID != "" {
-		fmt.Printf("  Child: %s\n", step.ChildWorkflowID)
-	}
+```typescript
+const steps = await DBOS.listWorkflowSteps(workflowID);
+if (steps) {
+  for (const step of steps) {
+    console.log(`Step ${step.functionID}: ${step.name}`);
+    if (step.error) console.log(`  Error: ${step.error}`);
+    if (step.childWorkflowID) console.log(`  Child: ${step.childWorkflowID}`);
+  }
 }
 ```
 
-Workflow status values: `WorkflowStatusPending`, `WorkflowStatusEnqueued`, `WorkflowStatusSuccess`, `WorkflowStatusError`, `WorkflowStatusCancelled`, `WorkflowStatusMaxRecoveryAttemptsExceeded`
+Workflow status values: `ENQUEUED`, `PENDING`, `SUCCESS`, `ERROR`, `CANCELLED`, `RETRIES_EXCEEDED`
 
-To optimize performance, avoid loading inputs/outputs when you don't need them (they are not loaded by default).
+To optimize performance, set `loadInput: false` and `loadOutput: false` when you don't need workflow inputs or outputs.
 
-Reference: [Workflow Management](https://docs.dbos.dev/golang/tutorials/workflow-management#listing-workflows)
+Reference: [Workflow Management](https://docs.dbos.dev/typescript/tutorials/workflow-management)

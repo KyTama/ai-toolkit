@@ -7,46 +7,53 @@ tags: pattern, sleep, delay, durable, schedule
 
 ## Use Durable Sleep for Delayed Execution
 
-Use `dbos.Sleep` for durable delays within workflows. The wakeup time is stored in the database, so the sleep survives restarts.
+Use `DBOS.sleep()` for durable delays within workflows. The wakeup time is stored in the database, so the sleep survives restarts.
 
 **Incorrect (non-durable sleep):**
 
-```go
-func delayedTask(ctx dbos.DBOSContext, input string) (string, error) {
-	// time.Sleep is not durable - lost on restart!
-	time.Sleep(60 * time.Second)
-	result, err := dbos.RunAsStep(ctx, doWork, dbos.WithStepName("doWork"))
-	return result, err
+```typescript
+async function delayedTaskFn() {
+  // setTimeout is not durable - lost on restart!
+  await new Promise(r => setTimeout(r, 60000));
+  await DBOS.runStep(doWork, { name: "doWork" });
 }
+const delayedTask = DBOS.registerWorkflow(delayedTaskFn);
 ```
 
 **Correct (durable sleep):**
 
-```go
-func delayedTask(ctx dbos.DBOSContext, input string) (string, error) {
-	// Durable sleep - survives restarts
-	_, err := dbos.Sleep(ctx, 60*time.Second)
-	if err != nil {
-		return "", err
-	}
-	result, err := dbos.RunAsStep(ctx, doWork, dbos.WithStepName("doWork"))
-	return result, err
+```typescript
+async function delayedTaskFn() {
+  // Durable sleep - survives restarts
+  await DBOS.sleep(60000); // 60 seconds in milliseconds
+  await DBOS.runStep(doWork, { name: "doWork" });
 }
+const delayedTask = DBOS.registerWorkflow(delayedTaskFn);
 ```
 
-`dbos.Sleep` takes a `time.Duration`. It returns the remaining sleep duration (zero if completed normally).
+`DBOS.sleep()` takes milliseconds (unlike Python which takes seconds).
 
 Use cases:
 - Scheduling tasks to run in the future
 - Implementing retry delays
 - Delays spanning hours, days, or weeks
 
-```go
-func scheduledTask(ctx dbos.DBOSContext, task string) (string, error) {
-	// Sleep for one week
-	dbos.Sleep(ctx, 7*24*time.Hour)
-	return processTask(task)
+```typescript
+async function scheduledTaskFn(task: string) {
+  // Sleep for one week
+  await DBOS.sleep(7 * 24 * 60 * 60 * 1000);
+  await processTask(task);
 }
 ```
 
-Reference: [Durable Sleep](https://docs.dbos.dev/golang/tutorials/workflow-tutorial#durable-sleep)
+For getting the current time durably, use `DBOS.now()`:
+
+```typescript
+async function myWorkflowFn() {
+  const now = await DBOS.now(); // Checkpointed as a step
+  // For random UUIDs:
+  const id = await DBOS.randomUUID(); // Checkpointed as a step
+}
+```
+
+Reference: [Durable Sleep](https://docs.dbos.dev/typescript/tutorials/workflow-tutorial#durable-sleep)

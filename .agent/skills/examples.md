@@ -1,202 +1,282 @@
-# Examples: Planning with Files in Action
+# Skill Templates & Examples
 
-## Example 1: Research Task
+Complete, copy-paste templates for each skill type.
 
-**User Request:** "Research the benefits of morning exercise and write a summary"
+---
 
-### Loop 1: Create Plan
-```bash
-Write task_plan.md
-```
+## Template: Technique Skill
+
+For how-to guides that teach a specific method.
 
 ```markdown
-# Task Plan: Morning Exercise Benefits Research
+---
+name: technique-name
+description: >-
+  Use when [specific symptom].
+metadata:
+  category: technique
+  triggers: error-text, symptom, tool-name
+---
 
-## Goal
-Create a research summary on the benefits of morning exercise.
+# Technique Name
 
-## Phases
-- [ ] Phase 1: Create this plan ✓
-- [ ] Phase 2: Search and gather sources
-- [ ] Phase 3: Synthesize findings
-- [ ] Phase 4: Deliver summary
+## Overview
 
-## Key Questions
-1. What are the physical health benefits?
-2. What are the mental health benefits?
-3. What scientific studies support this?
+[1-2 sentence core principle]
 
-## Status
-**Currently in Phase 1** - Creating plan
+## When to Use
+
+- [Symptom A]
+- [Symptom B]
+- [Error message text]
+
+**NOT for:**
+- [When to avoid]
+
+## The Problem
+
+```javascript
+// Bad example
+function badCode() {
+  // problematic pattern
+}
 ```
 
-### Loop 2: Research
-```bash
-Read task_plan.md           # Refresh goals
-WebSearch "morning exercise benefits"
-Write notes.md              # Store findings
-Edit task_plan.md           # Mark Phase 2 complete
+## The Solution
+
+```javascript
+// Good example
+function goodCode() {
+  // improved pattern
+}
 ```
 
-### Loop 3: Synthesize
-```bash
-Read task_plan.md           # Refresh goals
-Read notes.md               # Get findings
-Write morning_exercise_summary.md
-Edit task_plan.md           # Mark Phase 3 complete
-```
+## Step-by-Step
 
-### Loop 4: Deliver
-```bash
-Read task_plan.md           # Verify complete
-Deliver morning_exercise_summary.md
+1. [First step]
+2. [Second step]
+3. [Final step]
+
+## Quick Reference
+
+| Scenario | Approach |
+|----------|----------|
+| Case A | Solution A |
+| Case B | Solution B |
+
+## Common Mistakes
+
+**Mistake 1:** [Description]
+- Wrong: `bad code`
+- Right: `good code`
 ```
 
 ---
 
-## Example 2: Bug Fix Task
+## Template: Reference Skill
 
-**User Request:** "Fix the login bug in the authentication module"
+For documentation, APIs, and lookup tables.
 
-### task_plan.md
 ```markdown
-# Task Plan: Fix Login Bug
+---
+name: reference-name
+description: >-
+  Use when working with [domain].
+metadata:
+  category: reference
+  triggers: tool, api, specific-terms
+---
 
-## Goal
-Identify and fix the bug preventing successful login.
+# Reference Name
 
-## Phases
-- [x] Phase 1: Understand the bug report ✓
-- [x] Phase 2: Locate relevant code ✓
-- [ ] Phase 3: Identify root cause (CURRENT)
-- [ ] Phase 4: Implement fix
-- [ ] Phase 5: Test and verify
+## Quick Reference
 
-## Key Questions
-1. What error message appears?
-2. Which file handles authentication?
-3. What changed recently?
+| Command | Purpose |
+|---------|---------|
+| `cmd1` | Does X |
+| `cmd2` | Does Y |
 
-## Decisions Made
-- Auth handler is in src/auth/login.ts
-- Error occurs in validateToken() function
+## Common Patterns
 
-## Errors Encountered
-- [Initial] TypeError: Cannot read property 'token' of undefined
-  → Root cause: user object not awaited properly
+**Pattern A:**
+```bash
+example command
+```
 
-## Status
-**Currently in Phase 3** - Found root cause, preparing fix
+**Pattern B:**
+```bash
+another example
+```
+
+## Detailed Docs
+
+For more options, run `--help` or see:
+- patterns.md
+- [examples.md](examples.md)
 ```
 
 ---
 
-## Example 3: Feature Development
+## Template: Discipline Skill
 
-**User Request:** "Add a dark mode toggle to the settings page"
+For rules that agents must follow. Requires anti-rationalization techniques.
 
-### The 3-File Pattern in Action
-
-**task_plan.md:**
 ```markdown
-# Task Plan: Dark Mode Toggle
+---
+name: discipline-name
+description: >-
+  Use when [BEFORE violation].
+metadata:
+  category: discipline
+  triggers: new feature, code change, implementation
+---
 
-## Goal
-Add functional dark mode toggle to settings.
+# Rule Name
 
-## Phases
-- [x] Phase 1: Research existing theme system ✓
-- [x] Phase 2: Design implementation approach ✓
-- [ ] Phase 3: Implement toggle component (CURRENT)
-- [ ] Phase 4: Add theme switching logic
-- [ ] Phase 5: Test and polish
+## Iron Law
 
-## Decisions Made
-- Using CSS custom properties for theme
-- Storing preference in localStorage
-- Toggle component in SettingsPage.tsx
+**[SINGLE SENTENCE ABSOLUTE RULE]**
 
-## Status
-**Currently in Phase 3** - Building toggle component
-```
+Violating the letter IS violating the spirit.
 
-**notes.md:**
-```markdown
-# Notes: Dark Mode Implementation
+## The Rule
 
-## Existing Theme System
-- Located in: src/styles/theme.ts
-- Uses: CSS custom properties
-- Current themes: light only
+1. ALWAYS [step 1]
+2. NEVER [step 2]
+3. [Step 3]
 
-## Files to Modify
-1. src/styles/theme.ts - Add dark theme colors
-2. src/components/SettingsPage.tsx - Add toggle
-3. src/hooks/useTheme.ts - Create new hook
-4. src/App.tsx - Wrap with ThemeProvider
+## Violations
 
-## Color Decisions
-- Dark background: #1a1a2e
-- Dark surface: #16213e
-- Dark text: #eaeaea
-```
+[Action before rule]? **Delete it. Start over.**
 
-**dark_mode_implementation.md:** (deliverable)
-```markdown
-# Dark Mode Implementation
+**No exceptions:**
+- Don't keep it as "reference"
+- Don't "adapt" it
+- Delete means delete
 
-## Changes Made
+## Common Rationalizations
 
-### 1. Added dark theme colors
-File: src/styles/theme.ts
-...
+| Excuse | Reality |
+|--------|---------|
+| "Too simple" | Simple code breaks. Rule takes 30 seconds. |
+| "I'll do it after" | After = never. Do it now. |
+| "Spirit not ritual" | The ritual IS the spirit. |
 
-### 2. Created useTheme hook
-File: src/hooks/useTheme.ts
-...
+## Red Flags - STOP
+
+- [Flag 1]
+- [Flag 2]
+- "This is different because..."
+
+**All mean:** Delete. Start over.
+
+## Valid Exceptions
+
+- [Exception 1]
+- [Exception 2]
+
+**Everything else:** Follow the rule.
 ```
 
 ---
 
-## Example 4: Error Recovery Pattern
+## Template: Pattern Skill
 
-When something fails, DON'T hide it:
+For mental models and design patterns.
 
-### Before (Wrong)
+```markdown
+---
+name: pattern-name
+description: >-
+  Use when [recognizable symptom].
+metadata:
+  category: pattern
+  triggers: complexity, hard-to-follow, nested
+---
+
+# Pattern Name
+
+## The Pattern
+
+[1-2 sentence core idea]
+
+## Recognition Signs
+
+- [Sign that pattern applies]
+- [Another sign]
+- [Code smell]
+
+## Before
+
+```typescript
+// Complex/problematic
+function before() {
+  // nested, confusing
+}
 ```
-Action: Read config.json
-Error: File not found
-Action: Read config.json  # Silent retry
-Action: Read config.json  # Another retry
+
+## After
+
+```typescript
+// Clean/improved
+function after() {
+  // flat, clear
+}
 ```
 
-### After (Correct)
-```
-Action: Read config.json
-Error: File not found
+## When NOT to Use
 
-# Update task_plan.md:
-## Errors Encountered
-- config.json not found → Will create default config
+- [Over-engineering case]
+- [Simple case that doesn't need it]
 
-Action: Write config.json (default config)
-Action: Read config.json
-Success!
+## Impact
+
+**Before:** [Problem metric]
+**After:** [Improved metric]
 ```
 
 ---
 
-## The Read-Before-Decide Pattern
+## Real Example: Condition-Based Waiting
 
-**Always read your plan before major decisions:**
-
+```yaml
+---
+name: condition-based-waiting
+description: >-
+  Use when tests have race conditions or timing dependencies.
+metadata:
+  category: technique
+  triggers: flaky tests, timeout, race condition, sleep, setTimeout
+---
 ```
-[Many tool calls have happened...]
-[Context is getting long...]
-[Original goal might be forgotten...]
 
-→ Read task_plan.md          # This brings goals back into attention!
-→ Now make the decision       # Goals are fresh in context
+```markdown
+# Condition-Based Waiting
+
+## Overview
+
+Replace `sleep(ms)` with `waitFor(() => condition)`.
+
+## When to Use
+
+- Tests pass sometimes, fail other times
+- Tests use `sleep()` or `setTimeout()`
+- "Works on my machine"
+
+## The Fix
+
+```typescript
+// ❌ Bad
+await sleep(2000);
+expect(element).toBeVisible();
+
+// ✅ Good
+await waitFor(() => element.isVisible(), { timeout: 5000 });
+expect(element).toBeVisible();
 ```
 
-This is why Manus can handle ~50 tool calls without losing track. The plan file acts as a "goal refresh" mechanism.
+## Impact
+
+- Flaky tests: 15/100 → 0/100
+- Speed: 40% faster (no over-waiting)
+```

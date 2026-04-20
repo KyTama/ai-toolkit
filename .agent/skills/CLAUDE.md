@@ -1,92 +1,120 @@
-# dbos-golang
+# Loki Mode - Claude Code Skill
 
-> **Note:** `CLAUDE.md` is a symlink to this file.
+Multi-agent autonomous startup system for Claude Code. Takes PRD to fully deployed, revenue-generating product with zero human intervention.
 
-## Overview
+## Quick Start
 
-DBOS Go SDK for building reliable, fault-tolerant applications with durable workflows. Use this skill when writing Go code with DBOS, creating workflows and steps, using queues, using the DBOS Client from external applications, or building Go applications that need to be resilient to failures.
+```bash
+# Launch Claude Code with autonomous permissions
+claude --dangerously-skip-permissions
 
-## Structure
-
-```
-dbos-golang/
-  SKILL.md       # Main skill file - read this first
-  AGENTS.md      # This navigation guide
-  CLAUDE.md      # Symlink to AGENTS.md
-  references/    # Detailed reference files
+# Then invoke:
+# "Loki Mode" or "Loki Mode with PRD at path/to/prd"
 ```
 
-## Usage
+## Project Structure
 
-1. Read `SKILL.md` for the main skill instructions
-2. Browse `references/` for detailed documentation on specific topics
-3. Reference files are loaded on-demand - read only what you need
+```
+SKILL.md                    # Main skill definition (read this first)
+references/                 # Detailed documentation (loaded progressively)
+  openai-patterns.md        # OpenAI Agents SDK: guardrails, tripwires, handoffs
+  lab-research-patterns.md  # DeepMind + Anthropic: Constitutional AI, debate
+  production-patterns.md    # HN 2025: What actually works in production
+  advanced-patterns.md      # 2025 research patterns (MAR, Iter-VF, GoalAct)
+  tool-orchestration.md     # ToolOrchestra-inspired efficiency & rewards
+  memory-system.md          # Episodic/semantic memory architecture
+  quality-control.md        # Code review, anti-sycophancy, guardrails
+  agent-types.md            # 37 specialized agent definitions
+  sdlc-phases.md            # Full SDLC workflow
+  task-queue.md             # Queue system, circuit breakers
+  spec-driven-dev.md        # OpenAPI-first development
+  architecture.md           # Directory structure, state schemas
+  core-workflow.md          # RARV cycle, autonomy rules
+  claude-best-practices.md  # Boris Cherny patterns
+  deployment.md             # Cloud deployment instructions
+  business-ops.md           # Business operation workflows
+  mcp-integration.md        # MCP server capabilities
+autonomy/                   # Runtime state and constitution
+benchmarks/                 # SWE-bench and HumanEval benchmarks
+```
 
-## Reference Categories
+## Key Concepts
 
-| Priority | Category | Impact | Prefix |
-|----------|----------|--------|--------|
-| 1 | Lifecycle | CRITICAL | `lifecycle-` |
-| 2 | Workflow | CRITICAL | `workflow-` |
-| 3 | Step | HIGH | `step-` |
-| 4 | Queue | HIGH | `queue-` |
-| 5 | Communication | MEDIUM | `comm-` |
-| 6 | Pattern | MEDIUM | `pattern-` |
-| 7 | Testing | LOW-MEDIUM | `test-` |
-| 8 | Client | MEDIUM | `client-` |
-| 9 | Advanced | LOW | `advanced-` |
+### RARV Cycle
+Every iteration follows: **R**eason -> **A**ct -> **R**eflect -> **V**erify
 
-Reference files are named `{prefix}-{topic}.md` (e.g., `query-missing-indexes.md`).
+### Model Selection
+- **Opus**: Planning and architecture ONLY (system design, high-level decisions)
+- **Sonnet**: Development and functional testing (implementation, integration tests)
+- **Haiku**: Unit tests, monitoring, and simple tasks - use extensively for parallelization
 
-## Available References
+### Quality Gates
+1. Static analysis (CodeQL, ESLint)
+2. 3-reviewer parallel system (blind review)
+3. Anti-sycophancy checks (devil's advocate on unanimous approval)
+4. Severity-based blocking (Critical/High/Medium = BLOCK)
+5. Test coverage gates (>80% unit, 100% pass)
 
-**Advanced** (`advanced-`):
-- `references/advanced-patching.md`
-- `references/advanced-versioning.md`
+### Memory System
+- **Episodic**: Specific interaction traces (`.loki/memory/episodic/`)
+- **Semantic**: Generalized patterns (`.loki/memory/semantic/`)
+- **Procedural**: Learned skills (`.loki/memory/skills/`)
 
-**Client** (`client-`):
-- `references/client-enqueue.md`
-- `references/client-setup.md`
+### Metrics System (ToolOrchestra-inspired)
+- **Efficiency**: Task cost tracking (`.loki/metrics/efficiency/`)
+- **Rewards**: Outcome/efficiency/preference signals (`.loki/metrics/rewards/`)
 
-**Communication** (`comm-`):
-- `references/comm-events.md`
-- `references/comm-messages.md`
-- `references/comm-streaming.md`
+## Development Guidelines
 
-**Lifecycle** (`lifecycle-`):
-- `references/lifecycle-config.md`
+### When Modifying SKILL.md
+- Keep under 500 lines (currently ~370)
+- Reference detailed docs in `references/` instead of inlining
+- Update version in header AND footer
+- Update CHANGELOG.md with new version entry
 
-**Pattern** (`pattern-`):
-- `references/pattern-debouncing.md`
-- `references/pattern-idempotency.md`
-- `references/pattern-scheduled.md`
-- `references/pattern-sleep.md`
+### Version Numbering
+Follows semantic versioning: MAJOR.MINOR.PATCH
+- Current: v2.35.0
+- MINOR bump for new features
+- PATCH bump for fixes
 
-**Queue** (`queue-`):
-- `references/queue-basics.md`
-- `references/queue-concurrency.md`
-- `references/queue-deduplication.md`
-- `references/queue-listening.md`
-- `references/queue-partitioning.md`
-- `references/queue-priority.md`
-- `references/queue-rate-limiting.md`
+### Code Style
+- No emojis in code or documentation
+- Clear, concise comments only when necessary
+- Follow existing patterns in codebase
 
-**Step** (`step-`):
-- `references/step-basics.md`
-- `references/step-concurrency.md`
-- `references/step-retries.md`
+## Testing
 
-**Testing** (`test-`):
-- `references/test-setup.md`
+```bash
+# Run benchmarks
+./benchmarks/run-benchmarks.sh humaneval --execute --loki
+./benchmarks/run-benchmarks.sh swebench --execute --loki
+```
 
-**Workflow** (`workflow-`):
-- `references/workflow-background.md`
-- `references/workflow-constraints.md`
-- `references/workflow-control.md`
-- `references/workflow-determinism.md`
-- `references/workflow-introspection.md`
-- `references/workflow-timeout.md`
+## Research Foundation
 
----
+Built on 2025 research from three major AI labs:
 
-*29 reference files across 9 categories*
+**OpenAI:**
+- Agents SDK (guardrails, tripwires, handoffs, tracing)
+- AGENTS.md / Agentic AI Foundation (AAIF) standards
+
+**Google DeepMind:**
+- SIMA 2 (self-improvement, hierarchical reasoning)
+- Gemini Robotics (VLA models, planning)
+- Dreamer 4 (world model training)
+- Scalable Oversight via Debate
+
+**Anthropic:**
+- Constitutional AI (principles-based self-critique)
+- Alignment Faking Detection (sleeper agent probes)
+- Claude Code Best Practices (Explore-Plan-Code)
+
+**Academic:**
+- CONSENSAGENT (anti-sycophancy)
+- GoalAct (hierarchical planning)
+- A-Mem/MIRIX (memory systems)
+- Multi-Agent Reflexion (MAR)
+- NVIDIA ToolOrchestra (efficiency metrics)
+
+See `references/openai-patterns.md`, `references/lab-research-patterns.md`, and `references/advanced-patterns.md`.

@@ -11,43 +11,49 @@ Queues run many workflows concurrently with managed flow control. Use them when 
 
 **Incorrect (uncontrolled concurrency):**
 
-```go
+```typescript
+async function processTaskFn(task: string) {
+  // ...
+}
+const processTask = DBOS.registerWorkflow(processTaskFn);
+
 // Starting many workflows without control - could overwhelm resources
-for _, task := range tasks {
-	dbos.RunWorkflow(ctx, processTask, task)
+for (const task of tasks) {
+  await DBOS.startWorkflow(processTask)(task);
 }
 ```
 
 **Correct (using a queue):**
 
-```go
-// Create queue before Launch()
-queue := dbos.NewWorkflowQueue(ctx, "task_queue")
+```typescript
+import { DBOS, WorkflowQueue } from "@dbos-inc/dbos-sdk";
 
-func processAllTasks(ctx dbos.DBOSContext, tasks []string) ([]string, error) {
-	var handles []dbos.WorkflowHandle[string]
-	for _, task := range tasks {
-		handle, err := dbos.RunWorkflow(ctx, processTask, task,
-			dbos.WithQueue(queue.Name),
-		)
-		if err != nil {
-			return nil, err
-		}
-		handles = append(handles, handle)
-	}
-	// Wait for all tasks
-	var results []string
-	for _, h := range handles {
-		result, err := h.GetResult()
-		if err != nil {
-			return nil, err
-		}
-		results = append(results, result)
-	}
-	return results, nil
+const queue = new WorkflowQueue("task_queue");
+
+async function processTaskFn(task: string) {
+  // ...
 }
+const processTask = DBOS.registerWorkflow(processTaskFn);
+
+async function processAllTasksFn(tasks: string[]) {
+  const handles = [];
+  for (const task of tasks) {
+    // Enqueue by passing queueName to startWorkflow
+    const handle = await DBOS.startWorkflow(processTask, {
+      queueName: queue.name,
+    })(task);
+    handles.push(handle);
+  }
+  // Wait for all tasks
+  const results = [];
+  for (const h of handles) {
+    results.push(await h.getResult());
+  }
+  return results;
+}
+const processAllTasks = DBOS.registerWorkflow(processAllTasksFn);
 ```
 
-Queues process workflows in FIFO order. All queues must be created with `dbos.NewWorkflowQueue` before `Launch()`.
+Queues process workflows in FIFO order. All queues should be created before `DBOS.launch()`.
 
-Reference: [DBOS Queues](https://docs.dbos.dev/golang/tutorials/queue-tutorial)
+Reference: [DBOS Queues](https://docs.dbos.dev/typescript/tutorials/queue-tutorial)

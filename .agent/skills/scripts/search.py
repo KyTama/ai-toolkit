@@ -1,115 +1,76 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
-Busca full-text via SQLite FTS5 no histórico de sessões.
+UI/UX Pro Max Search - BM25 search engine for UI/UX style guides
+Usage: python search.py "<query>" [--domain <domain>] [--stack <stack>] [--max-results 3]
+       python search.py "<query>" --design-system [-p "Project Name"]
+
+Domains: style, prompt, color, chart, landing, product, ux, typography
+Stacks: html-tailwind, react, nextjs
 """
 
-import sqlite3
-from pathlib import Path
-
-from config import DB_PATH, MAX_SEARCH_RESULTS
-from models import SearchResult
+import argparse
+from core import CSV_CONFIG, AVAILABLE_STACKS, MAX_RESULTS, search, search_stack
+from design_system import generate_design_system
 
 
-def _get_connection() -> sqlite3.Connection:
-    """Retorna conexão SQLite com FTS5."""
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH))
-    conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+def format_output(result):
+    """Format results for Claude consumption (token-optimized)"""
+    if "error" in result:
+        return f"Error: {result['error']}"
+
+    output = []
+    if result.get("stack"):
+        output.append(f"## UI Pro Max Stack Guidelines")
+        output.append(f"**Stack:** {result['stack']} | **Query:** {result['query']}")
+    else:
+        output.append(f"## UI Pro Max Search Results")
+        output.append(f"**Domain:** {result['domain']} | **Query:** {result['query']}")
+    output.append(f"**Source:** {result['file']} | **Found:** {result['count']} results\n")
+
+    for i, row in enumerate(result['results'], 1):
+        output.append(f"### Result {i}")
+        for key, value in row.items():
+            value_str = str(value)
+            if len(value_str) > 300:
+                value_str = value_str[:300] + "..."
+            output.append(f"- **{key}:** {value_str}")
+        output.append("")
+
+    return "\n".join(output)
 
 
-def init_search_db():
-    """Cria tabela FTS5 se não existir."""
-    conn = _get_connection()
-    conn.execute("""
-        CREATE VIRTUAL TABLE IF NOT EXISTS session_search USING fts5(
-            session_number,
-            date,
-            section,
-            content,
-            tokenize='unicode61'
-        )
-    """)
-    conn.commit()
-    conn.close()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="UI Pro Max Search")
+    parser.add_argument("query", help="Search query")
+    parser.add_argument("--domain", "-d", choices=list(CSV_CONFIG.keys()), help="Search domain")
+    parser.add_argument("--stack", "-s", choices=AVAILABLE_STACKS, help="Stack-specific search (html-tailwind, react, nextjs)")
+    parser.add_argument("--max-results", "-n", type=int, default=MAX_RESULTS, help="Max results (default: 3)")
+    parser.add_argument("--json", action="store_true", help="Output as JSON")
+    # Design system generation
+    parser.add_argument("--design-system", "-ds", action="store_true", help="Generate complete design system recommendation")
+    parser.add_argument("--project-name", "-p", type=str, default=None, help="Project name for design system output")
+    parser.add_argument("--format", "-f", choices=["ascii", "markdown"], default="ascii", help="Output format for design system")
 
+    args = parser.parse_args()
 
-def index_session(session_number: int, date: str, sections: dict[str, str]):
-    """
-    Indexa conteúdo de uma sessão.
-    sections: {"topics": "texto", "decisions": "texto", ...}
-    """
-    conn = _get_connection()
-    # Remove entradas antigas da mesma sessão
-    conn.execute(
-        "DELETE FROM session_search WHERE session_number = ?",
-        (str(session_number),),
-    )
-    for section_name, content in sections.items():
-        if content.strip():
-            conn.execute(
-                "INSERT INTO session_search (session_number, date, section, content) VALUES (?, ?, ?, ?)",
-                (str(session_number), date, section_name, content),
-            )
-    conn.commit()
-    conn.close()
-
-
-def search(query: str, limit: int = MAX_SEARCH_RESULTS) -> list[SearchResult]:
-    """Busca full-text no histórico."""
-    conn = _get_connection()
-    try:
-        rows = conn.execute(
-            """
-            SELECT session_number, date, section, snippet(session_search, 3, '>>>', '<<<', '...', 40)
-            FROM session_search
-            WHERE session_search MATCH ?
-            ORDER BY rank
-            LIMIT ?
-            """,
-            (query, limit),
-        ).fetchall()
-    except sqlite3.OperationalError:
-        # Tabela não existe ou query inválida
-        return []
-    finally:
-        conn.close()
-
-    results = []
-    for row in rows:
-        results.append(SearchResult(
-            session_number=int(row[0]),
-            date=row[1],
-            section=row[2],
-            snippet=row[3],
-        ))
-    return results
-
-
-def reindex_all(sessions_dir: Path):
-    """Reconstrói índice a partir dos arquivos de sessão."""
-    conn = _get_connection()
-    conn.execute("DELETE FROM session_search")
-    conn.commit()
-    conn.close()
-
-    for session_file in sorted(sessions_dir.glob("session-*.md")):
-        try:
-            num = int(session_file.stem.split("-")[1])
-        except (IndexError, ValueError):
-            continue
-
-        text = session_file.read_text(encoding="utf-8")
-        date = ""
-        sections = {}
-        current_section = "general"
-
-        for line in text.splitlines():
-            if line.startswith("# Sessão") and "—" in line:
-                date = line.split("—")[-1].strip()
-            elif line.startswith("## "):
-                current_section = line[3:].strip().lower()
-            else:
-                sections.setdefault(current_section, "")
-                sections[current_section] += line + "\n"
-
-        index_session(num, date, sections)
+    # Design system takes priority
+    if args.design_system:
+        result = generate_design_system(args.query, args.project_name, args.format)
+        print(result)
+    # Stack search
+    elif args.stack:
+        result = search_stack(args.query, args.stack, args.max_results)
+        if args.json:
+            import json
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+        else:
+            print(format_output(result))
+    # Domain search
+    else:
+        result = search(args.query, args.domain, args.max_results)
+        if args.json:
+            import json
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+        else:
+            print(format_output(result))

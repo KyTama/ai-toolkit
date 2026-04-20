@@ -1,472 +1,266 @@
 """
-007 Security Skill - Central Configuration Hub
-================================================
+Configuracao central da skill Stability AI.
 
-Central configuration for all 007 security scanners, analyzers, and reporting
-tools. Every script in the 007 ecosystem imports from here to ensure consistent
-behavior, scoring, severity levels, detection patterns, and output paths.
-
-Designed to run with Python stdlib only -- no external dependencies required.
-
-Usage:
-    from config import (
-        BASE_DIR, DATA_DIR, REPORTS_DIR,
-        SEVERITY, SCORING_WEIGHTS, VERDICT_THRESHOLDS,
-        SECRET_PATTERNS, DANGEROUS_PATTERNS,
-        TIMEOUTS, get_timestamp,
-    )
+Gerencia: API keys, modelos, formatos, aspect ratios, limites de seguranca.
 """
+from __future__ import annotations
 
 import json
-import logging
-import re
-from datetime import datetime, timezone
+import os
+from datetime import datetime
 from pathlib import Path
 
+# ── Paths ────────────────────────────────────────────────────────────────────
 
-# ---------------------------------------------------------------------------
-# Directory Layout
-# ---------------------------------------------------------------------------
-# All paths use pathlib for Windows / Linux portability.
+ROOT_DIR = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = ROOT_DIR / "scripts"
+DATA_DIR = ROOT_DIR / "data"
+OUTPUT_DIR = DATA_DIR / "outputs"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-BASE_DIR = Path(__file__).resolve().parent.parent          # 007/
-SCRIPTS_DIR = BASE_DIR / "scripts"
-SCANNERS_DIR = SCRIPTS_DIR / "scanners"
-ANALYZERS_DIR = SCRIPTS_DIR / "analyzers"
-DATA_DIR = BASE_DIR / "data"
-REPORTS_DIR = DATA_DIR / "reports"
-PLAYBOOKS_DIR = DATA_DIR / "playbooks"
-REFERENCES_DIR = BASE_DIR / "references"
-ASSETS_DIR = BASE_DIR / "assets"
+# ── API ──────────────────────────────────────────────────────────────────────
 
-# Audit log written by every 007 operation for full traceability.
-AUDIT_LOG_PATH = DATA_DIR / "audit_log.json"
+API_BASE = "https://api.stability.ai/v2beta"
+USER_AGENT = "StabilityAI-Skill/2.0"
 
-# Historical scores for trend analysis.
-SCORE_HISTORY_PATH = DATA_DIR / "score_history.json"
-
-
-# ---------------------------------------------------------------------------
-# Ensure required directories exist (safe to call repeatedly)
-# ---------------------------------------------------------------------------
-
-def ensure_directories() -> None:
-    """Create data directories if they do not already exist."""
-    for directory in (DATA_DIR, REPORTS_DIR, PLAYBOOKS_DIR):
-        directory.mkdir(parents=True, exist_ok=True)
-
-
-# ---------------------------------------------------------------------------
-# Severity Levels
-# ---------------------------------------------------------------------------
-# Numeric weights enable arithmetic comparison and sorting.
-# Higher weight = more severe.
-
-SEVERITY = {
-    "CRITICAL": 5,
-    "HIGH":     4,
-    "MEDIUM":   3,
-    "LOW":      2,
-    "INFO":     1,
+ENDPOINTS = {
+    "generate_sd3": "/stable-image/generate/sd3",
+    "generate_ultra": "/stable-image/generate/ultra",
+    "generate_core": "/stable-image/generate/core",
+    "upscale_conservative": "/stable-image/upscale/conservative",
+    "upscale_creative": "/stable-image/upscale/creative",
+    "remove_bg": "/stable-image/edit/remove-background",
+    "inpaint": "/stable-image/edit/inpaint",
+    "search_replace": "/stable-image/edit/search-and-replace",
+    "erase": "/stable-image/edit/erase",
+    "outpaint": "/stable-image/edit/outpaint",
 }
 
-# Reverse lookup: weight -> label
-SEVERITY_LABEL = {v: k for k, v in SEVERITY.items()}
+# ── Modelos ──────────────────────────────────────────────────────────────────
 
-
-# ---------------------------------------------------------------------------
-# Scoring Weights by Security Domain (sum = 1.0)
-# ---------------------------------------------------------------------------
-# Weights mirror the SKILL.md Phase 6 scoring table exactly.
-
-SCORING_WEIGHTS = {
-    "secrets":         0.20,   # Secrets & Credentials  (20%)
-    "input_validation": 0.15,  # Input Validation       (15%)
-    "authn_authz":     0.15,   # Authentication & AuthZ (15%)
-    "data_protection":  0.15,  # Data Protection        (15%)
-    "resilience":      0.10,   # Resilience             (10%)
-    "monitoring":      0.10,   # Monitoring             (10%)
-    "supply_chain":    0.10,   # Supply Chain           (10%)
-    "compliance":      0.05,   # Compliance             ( 5%)
-}
-
-# Human-readable labels for reports
-SCORING_LABELS = {
-    "secrets":          "Segredos & Credenciais",
-    "input_validation": "Input Validation",
-    "authn_authz":      "Autenticacao & Autorizacao",
-    "data_protection":  "Protecao de Dados",
-    "resilience":       "Resiliencia",
-    "monitoring":       "Monitoramento",
-    "supply_chain":     "Supply Chain",
-    "compliance":       "Compliance",
-}
-
-
-# ---------------------------------------------------------------------------
-# Verdict Thresholds
-# ---------------------------------------------------------------------------
-# Applied to the weighted final score (0-100).
-
-VERDICT_THRESHOLDS = {
-    "approved": {
-        "min": 90,
-        "max": 100,
-        "label": "Aprovado",
-        "description": "Pronto para producao",
-        "emoji": "[PASS]",
+MODELS = {
+    "sd3.5-large": {
+        "id": "sd3.5-large",
+        "name": "Stable Diffusion 3.5 Large",
+        "endpoint": "generate_sd3",
+        "description": "Melhor qualidade geral. Recomendado para a maioria dos usos.",
+        "cost": "free",
     },
-    "approved_with_caveats": {
-        "min": 70,
-        "max": 89,
-        "label": "Aprovado com Ressalvas",
-        "description": "Pode ir para producao com mitigacoes documentadas",
-        "emoji": "[WARN]",
+    "sd3.5-large-turbo": {
+        "id": "sd3.5-large-turbo",
+        "name": "SD 3.5 Large Turbo",
+        "endpoint": "generate_sd3",
+        "description": "Versao rapida do SD 3.5. Menos passos, resultado bom.",
+        "cost": "free",
     },
-    "partial_block": {
-        "min": 50,
-        "max": 69,
-        "label": "Bloqueado Parcial",
-        "description": "Precisa correcoes antes de producao",
-        "emoji": "[BLOCK]",
+    "sd3.5-medium": {
+        "id": "sd3.5-medium",
+        "name": "SD 3.5 Medium",
+        "endpoint": "generate_sd3",
+        "description": "Balanco entre velocidade e qualidade.",
+        "cost": "free",
     },
-    "total_block": {
-        "min": 0,
-        "max": 49,
-        "label": "Bloqueado Total",
-        "description": "Inseguro, requer redesign",
-        "emoji": "[CRITICAL]",
+    "ultra": {
+        "id": "ultra",
+        "name": "Stable Image Ultra",
+        "endpoint": "generate_ultra",
+        "description": "Maxima qualidade. Fotorrealismo e detalhes extremos.",
+        "cost": "free",
+    },
+    "core": {
+        "id": "core",
+        "name": "Stable Image Core",
+        "endpoint": "generate_core",
+        "description": "Rapido e eficiente. Bom para iteracao.",
+        "cost": "free",
     },
 }
 
+DEFAULT_MODEL = "sd3.5-large"
 
-def get_verdict(score: float) -> dict:
-    """Return the verdict dict that matches the given score (0-100).
+# ── Aspect Ratios ────────────────────────────────────────────────────────────
 
-    Args:
-        score: Weighted security score between 0 and 100.
-
-    Returns:
-        A dict with keys: min, max, label, description, emoji.
-    """
-    score = max(0.0, min(100.0, score))
-    for verdict in VERDICT_THRESHOLDS.values():
-        if verdict["min"] <= score <= verdict["max"]:
-            return verdict
-    # Fallback (should never happen)
-    return VERDICT_THRESHOLDS["total_block"]
-
-
-# ---------------------------------------------------------------------------
-# Secret Detection Patterns
-# ---------------------------------------------------------------------------
-# Compiled regexes for high-speed scanning of source files.
-# Each entry: (pattern_name, compiled_regex, severity)
-
-_SECRET_PATTERN_DEFS = [
-    # Generic API keys (long hex/base64 strings assigned to key-like variables)
-    (
-        "generic_api_key",
-        r"""(?i)(?:api[_-]?key|apikey|api[_-]?secret|api[_-]?token)\s*[:=]\s*['\"]\S{8,}['\"]""",
-        "HIGH",
-    ),
-    # AWS Access Key ID
-    (
-        "aws_access_key",
-        r"""(?:A3T[A-Z0-9]|AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}""",
-        "CRITICAL",
-    ),
-    # AWS Secret Access Key (40 chars base64)
-    (
-        "aws_secret_key",
-        r"""(?i)aws[_-]?secret[_-]?access[_-]?key\s*[:=]\s*['\"]\S{40}['\"]""",
-        "CRITICAL",
-    ),
-    # Generic passwords in assignments
-    (
-        "password_assignment",
-        r"""(?i)(?:password|passwd|pwd|senha)\s*[:=]\s*['\"][^'\"]{4,}['\"]""",
-        "HIGH",
-    ),
-    # Generic token assignments
-    (
-        "token_assignment",
-        r"""(?i)(?:token|bearer|auth[_-]?token|access[_-]?token|refresh[_-]?token)\s*[:=]\s*['\"][^'\"]{8,}['\"]""",
-        "HIGH",
-    ),
-    # Private key blocks (PEM)
-    (
-        "private_key",
-        r"""-----BEGIN\s+(?:RSA|DSA|EC|OPENSSH|PGP)?\s*PRIVATE\s+KEY-----""",
-        "CRITICAL",
-    ),
-    # GitHub personal access tokens
-    (
-        "github_token",
-        r"""(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{36,}""",
-        "CRITICAL",
-    ),
-    # Slack tokens
-    (
-        "slack_token",
-        r"""xox[bpors]-[0-9]{10,}-[A-Za-z0-9-]+""",
-        "CRITICAL",
-    ),
-    # Generic secret assignments (broad catch-all, lower severity)
-    (
-        "generic_secret",
-        r"""(?i)(?:secret|client[_-]?secret|signing[_-]?key|encryption[_-]?key)\s*[:=]\s*['\"][^'\"]{8,}['\"]""",
-        "MEDIUM",
-    ),
-    # Database connection strings with embedded credentials
-    (
-        "db_connection_string",
-        r"""(?i)(?:mysql|postgres|postgresql|mongodb|redis|amqp):\/\/[^:]+:[^@]+@""",
-        "HIGH",
-    ),
-    # .env-style secrets (KEY=value in non-.env source files)
-    (
-        "env_inline_secret",
-        r"""(?i)^(?:DATABASE_URL|SECRET_KEY|JWT_SECRET|ENCRYPTION_KEY)\s*=\s*\S+""",
-        "HIGH",
-    ),
-]
-
-SECRET_PATTERNS = [
-    (name, re.compile(pattern), severity)
-    for name, pattern, severity in _SECRET_PATTERN_DEFS
-]
-"""List of (name: str, regex: re.Pattern, severity: str) tuples for secret detection."""
-
-
-# ---------------------------------------------------------------------------
-# Dangerous Code Patterns
-# ---------------------------------------------------------------------------
-# Patterns that indicate risky constructs. Each scanner may apply its own
-# context-aware filtering on top of these to reduce false positives.
-
-_DANGEROUS_PATTERN_DEFS = [
-    # Python dangerous functions
-    ("eval_usage",              r"""\beval\s*\(""",                                    "CRITICAL"),
-    ("exec_usage",              r"""\bexec\s*\(""",                                    "CRITICAL"),
-    ("subprocess_shell_true",   r"""subprocess\.\w+\(.*shell\s*=\s*True""",            "CRITICAL"),
-    ("os_system",              r"""\bos\.system\s*\(""",                               "HIGH"),
-    ("os_popen",               r"""\bos\.popen\s*\(""",                                "HIGH"),
-    ("pickle_loads",           r"""\bpickle\.loads?\s*\(""",                            "HIGH"),
-    ("yaml_unsafe_load",       r"""\byaml\.load\s*\((?!.*Loader\s*=)""",               "HIGH"),
-    ("marshal_loads",          r"""\bmarshal\.loads?\s*\(""",                           "MEDIUM"),
-    ("shelve_open",            r"""\bshelve\.open\s*\(""",                              "MEDIUM"),
-    ("compile_usage",          r"""\bcompile\s*\([^)]*\bexec\b""",                      "HIGH"),
-
-    # Dynamic imports
-    ("importlib_import",       r"""\b__import__\s*\(""",                                "MEDIUM"),
-    ("importlib_module",       r"""\bimportlib\.import_module\s*\(""",                  "MEDIUM"),
-
-    # Shell/command injection vectors
-    ("shell_injection",        r"""\bos\.(?:system|popen|exec\w*)\s*\(""",              "CRITICAL"),
-
-    # File operations with external input (heuristic)
-    ("open_write",             r"""\bopen\s*\([^)]*['\"]\s*w""",                        "LOW"),
-
-    # Network without TLS verification
-    ("requests_no_verify",     r"""verify\s*=\s*False""",                               "HIGH"),
-    ("ssl_no_verify",          r"""(?i)ssl[_.]?verify\s*=\s*(?:False|0|None)""",        "HIGH"),
-
-    # SQL injection indicators
-    ("sql_string_format",      r"""(?i)(?:execute|cursor\.execute)\s*\(\s*[f'\"]+.*\{""", "CRITICAL"),
-    ("sql_percent_format",     r"""(?i)(?:execute|cursor\.execute)\s*\(\s*['\"].*%s.*%""","MEDIUM"),
-
-    # JavaScript / Node.js dangerous patterns
-    ("js_eval",                r"""\beval\s*\(""",                                      "CRITICAL"),
-    ("child_process_exec",     r"""\bchild_process\.\s*exec\s*\(""",                    "CRITICAL"),
-    ("innerHTML_assignment",   r"""\.innerHTML\s*=""",                                   "HIGH"),
-
-    # Dangerous deserialization (general)
-    ("deserialize_untrusted",  r"""(?i)\b(?:unserialize|deserialize|fromjson)\s*\(""",  "MEDIUM"),
-]
-
-DANGEROUS_PATTERNS = [
-    (name, re.compile(pattern), severity)
-    for name, pattern, severity in _DANGEROUS_PATTERN_DEFS
-]
-"""List of (name: str, regex: re.Pattern, severity: str) tuples for dangerous code detection."""
-
-
-# ---------------------------------------------------------------------------
-# File Extension Filters
-# ---------------------------------------------------------------------------
-# Which files to scan by default. Others are ignored unless explicitly included.
-
-SCANNABLE_EXTENSIONS = {
-    ".py", ".js", ".ts", ".jsx", ".tsx",
-    ".mjs", ".cjs",
-    ".java", ".kt", ".scala",
-    ".go", ".rs", ".rb", ".php",
-    ".sh", ".bash", ".zsh", ".ps1",
-    ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf",
-    ".json", ".env", ".env.example",
-    ".sql",
-    ".html", ".htm", ".xml",
-    ".md",       # may contain inline code or secrets
-    ".txt",      # may contain secrets
-    ".dockerfile", ".docker-compose.yml",
+ASPECT_RATIOS = {
+    "square": "1:1",
+    "portrait": "2:3",
+    "landscape": "3:2",
+    "wide": "16:9",
+    "ultrawide": "21:9",
+    "stories": "9:16",
+    "phone": "9:21",
+    "photo": "4:5",
+    "cinema": "5:4",
 }
 
-# Directories to always skip during recursive scans
-SKIP_DIRECTORIES = {
-    ".git", ".hg", ".svn",
-    "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache",
-    "node_modules", "bower_components",
-    "venv", ".venv", "env", ".env",
-    ".tox", ".nox",
-    "dist", "build", "egg-info",
-    ".next", ".nuxt",
-    "vendor",
-    "coverage", ".coverage",
-    ".terraform",
+ASPECT_ALIASES = {
+    # Valores diretos
+    "1:1": "1:1", "2:3": "2:3", "3:2": "3:2", "16:9": "16:9",
+    "21:9": "21:9", "9:16": "9:16", "9:21": "9:21", "4:5": "4:5", "5:4": "5:4",
+    # Portugues
+    "quadrado": "1:1", "retrato": "2:3", "paisagem": "3:2",
+    "widescreen": "16:9", "vertical": "9:16", "horizontal": "3:2",
+    # Plataformas
+    "ig": "1:1", "instagram": "1:1", "ig-feed": "4:5", "ig-stories": "9:16",
+    "youtube": "16:9", "yt": "16:9", "tiktok": "9:16", "reels": "9:16",
+    "twitter": "16:9", "x": "16:9", "facebook": "16:9", "fb": "16:9",
+    "pinterest": "2:3", "linkedin": "16:9",
+    "wallpaper": "16:9", "desktop": "16:9", "mobile": "9:16",
 }
 
+DEFAULT_ASPECT_RATIO = "1:1"
 
-# ---------------------------------------------------------------------------
-# Default Timeouts & Limits
-# ---------------------------------------------------------------------------
+# ── MIME Types ───────────────────────────────────────────────────────────────
 
-TIMEOUTS = {
-    "file_read_seconds":   10,    # Max time to read a single file
-    "scan_total_seconds":  300,   # Max time for a full scan operation
-    "network_seconds":     30,    # Max time for any network call
+MIME_MAP = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+    ".tiff": "image/tiff",
+    ".tif": "image/tiff",
 }
 
-LIMITS = {
-    "max_file_size_bytes": 5 * 1024 * 1024,   # 5 MB -- skip larger files
-    "max_files_per_scan":  10_000,              # Safety cap
-    "max_findings_per_file": 200,               # Truncate findings beyond this
-    "max_report_findings":  1_000,              # Total findings cap per report
+# ── Output ───────────────────────────────────────────────────────────────────
+
+OUTPUT_SETTINGS = {
+    "format": "png",
+    "save_metadata": True,
+    "save_prompt": True,
 }
 
+# ── Limites de Seguranca ─────────────────────────────────────────────────────
 
-# ---------------------------------------------------------------------------
-# Logging Configuration
-# ---------------------------------------------------------------------------
-
-LOG_FORMAT = "%(asctime)s | %(name)s | %(levelname)s | %(message)s"
-LOG_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S"
-
-def setup_logging(name: str = "007", level: int = logging.INFO) -> logging.Logger:
-    """Configure and return a logger for 007 scripts.
-
-    The logger writes to stderr (console). Audit events are written
-    separately to AUDIT_LOG_PATH via ``log_audit_event()``.
-
-    Args:
-        name:  Logger name (appears in log lines).
-        level: Logging level (default INFO).
-
-    Returns:
-        Configured ``logging.Logger`` instance.
-    """
-    logger = logging.getLogger(name)
-    if not logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt=LOG_DATE_FORMAT))
-        logger.addHandler(handler)
-    logger.setLevel(level)
-    return logger
+SAFETY_MAX_IMAGES_PER_DAY = int(os.environ.get("SAFETY_MAX_IMAGES_PER_DAY", "100"))
 
 
-# ---------------------------------------------------------------------------
-# Audit Log Utilities
-# ---------------------------------------------------------------------------
-
-def get_timestamp() -> str:
-    """Return current UTC timestamp in ISO 8601 format.
-
-    Example:
-        '2026-02-26T14:30:00Z'
-    """
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+# ── Funcoes ──────────────────────────────────────────────────────────────────
 
 
-def log_audit_event(
-    action: str,
-    target: str,
-    result: str,
-    details: dict | None = None,
-) -> None:
-    """Append an audit event to the JSON audit log.
-
-    Each event is a JSON object on its own line (JSON Lines format) so the
-    file can be appended to atomically without reading the whole log.
-
-    Args:
-        action:  What was done (e.g. 'quick_scan', 'full_audit', 'score').
-        target:  Path or identifier of what was scanned/audited.
-        result:  Outcome summary (e.g. 'approved', 'blocked', '3 findings').
-        details: Optional dict with extra context.
-    """
-    ensure_directories()
-    event = {
-        "timestamp": get_timestamp(),
-        "action": action,
-        "target": str(target),
-        "result": result,
-    }
-    if details:
-        event["details"] = details
-
-    with open(AUDIT_LOG_PATH, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(event, ensure_ascii=False) + "\n")
+def _parse_env_file(env_path: Path) -> dict[str, str]:
+    """Parse arquivo .env e retorna dict chave=valor."""
+    result: dict[str, str] = {}
+    if not env_path.exists():
+        return result
+    try:
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "=" in line:
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and v:
+                    result[k] = v
+    except (OSError, UnicodeDecodeError):
+        pass
+    return result
 
 
-# ---------------------------------------------------------------------------
-# Score Calculation Helpers
-# ---------------------------------------------------------------------------
+def get_api_key() -> str | None:
+    """Busca a API key em ordem: env var > .env na skill."""
+    key = os.environ.get("STABILITY_API_KEY")
+    if key:
+        return key
 
-def calculate_weighted_score(domain_scores: dict[str, float]) -> float:
-    """Compute the weighted final security score.
-
-    Args:
-        domain_scores: Mapping of domain key -> score (0-100).
-                       Keys must be from SCORING_WEIGHTS.
-                       Missing domains are treated as 0.
-
-    Returns:
-        Weighted score between 0.0 and 100.0.
-    """
-    total = 0.0
-    for domain, weight in SCORING_WEIGHTS.items():
-        score = domain_scores.get(domain, 0.0)
-        total += score * weight
-    return round(total, 2)
+    env_data = _parse_env_file(ROOT_DIR / ".env")
+    return env_data.get("STABILITY_API_KEY")
 
 
-# ---------------------------------------------------------------------------
-# Module Self-Test
-# ---------------------------------------------------------------------------
+def get_all_api_keys() -> list[str]:
+    """Retorna todas as API keys (primaria + backups)."""
+    keys: list[str] = []
+    primary = get_api_key()
+    if primary:
+        keys.append(primary)
 
-if __name__ == "__main__":
-    # Quick sanity check when run directly
-    print(f"BASE_DIR:       {BASE_DIR}")
-    print(f"DATA_DIR:       {DATA_DIR}")
-    print(f"REPORTS_DIR:    {REPORTS_DIR}")
-    print(f"AUDIT_LOG_PATH: {AUDIT_LOG_PATH}")
-    print()
+    env_data = _parse_env_file(ROOT_DIR / ".env")
+    for k, v in env_data.items():
+        if k.startswith("STABILITY_API_KEY_BACKUP") and v and v not in keys:
+            keys.append(v)
 
-    # Verify scoring weights sum to 1.0
-    total_weight = sum(SCORING_WEIGHTS.values())
-    assert abs(total_weight - 1.0) < 1e-9, f"Weights sum to {total_weight}, expected 1.0"
-    print(f"Scoring weights sum: {total_weight} [OK]")
+    return keys
 
-    # Verify all patterns compile successfully (they already are, but double-check)
-    print(f"Secret patterns loaded:    {len(SECRET_PATTERNS)}")
-    print(f"Dangerous patterns loaded: {len(DANGEROUS_PATTERNS)}")
 
-    # Test verdict thresholds
-    for test_score in (95, 75, 55, 30):
-        v = get_verdict(test_score)
-        print(f"Score {test_score}: {v['emoji']} {v['label']}")
+def resolve_aspect_ratio(name: str) -> str:
+    """Resolve nome ou alias para aspect ratio valido."""
+    name_lower = name.lower().strip()
+    if name_lower in ASPECT_RATIOS:
+        return ASPECT_RATIOS[name_lower]
+    if name_lower in ASPECT_ALIASES:
+        return ASPECT_ALIASES[name_lower]
+    if ":" in name and all(p.isdigit() for p in name.split(":")):
+        return name
+    return DEFAULT_ASPECT_RATIO
 
-    # Test timestamp
-    print(f"Timestamp: {get_timestamp()}")
 
-    print("\n007 config.py -- all checks passed.")
+def get_mime_type(filepath: Path) -> str:
+    """Retorna MIME type baseado na extensao do arquivo."""
+    return MIME_MAP.get(filepath.suffix.lower(), "image/png")
+
+
+def safety_check_daily_limit(num_images: int = 1) -> tuple[bool, str]:
+    """Verifica se nao excedeu limite diario."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    counter_file = DATA_DIR / "daily_counter.json"
+
+    count = 0
+    if counter_file.exists():
+        try:
+            data = json.loads(counter_file.read_text(encoding="utf-8"))
+            if data.get("date") == today:
+                count = data.get("count", 0)
+        except (json.JSONDecodeError, KeyError, OSError):
+            pass
+
+    if count + num_images > SAFETY_MAX_IMAGES_PER_DAY:
+        return False, (
+            f"LIMITE DIARIO: {count}/{SAFETY_MAX_IMAGES_PER_DAY} imagens hoje. "
+            f"Tentando gerar {num_images} mais. "
+            f"Configure SAFETY_MAX_IMAGES_PER_DAY para ajustar."
+        )
+
+    return True, f"OK: {count}/{SAFETY_MAX_IMAGES_PER_DAY} imagens hoje."
+
+
+def increment_daily_counter(num_images: int = 1) -> None:
+    """Incrementa o contador diario de forma segura."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    counter_file = DATA_DIR / "daily_counter.json"
+
+    count = 0
+    if counter_file.exists():
+        try:
+            data = json.loads(counter_file.read_text(encoding="utf-8"))
+            if data.get("date") == today:
+                count = data.get("count", 0)
+        except (json.JSONDecodeError, KeyError, OSError):
+            pass
+
+    try:
+        counter_file.parent.mkdir(parents=True, exist_ok=True)
+        counter_file.write_text(
+            json.dumps({"date": today, "count": count + num_images}, indent=2),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass  # Falha silenciosa no contador nao deve bloquear geracao
+
+
+def validate_image_file(filepath: str | Path) -> Path:
+    """Valida que o arquivo de imagem existe e tem extensao suportada."""
+    path = Path(filepath)
+    if not path.exists():
+        raise FileNotFoundError(f"Arquivo nao encontrado: {path}")
+    if not path.is_file():
+        raise ValueError(f"Nao e um arquivo: {path}")
+    if path.suffix.lower() not in MIME_MAP:
+        supported = ", ".join(MIME_MAP.keys())
+        raise ValueError(f"Formato nao suportado: {path.suffix}. Suportados: {supported}")
+    if path.stat().st_size == 0:
+        raise ValueError(f"Arquivo vazio: {path}")
+    if path.stat().st_size > 50 * 1024 * 1024:  # 50MB
+        raise ValueError(f"Arquivo muito grande ({path.stat().st_size / 1024 / 1024:.1f}MB). Max: 50MB")
+    return path
