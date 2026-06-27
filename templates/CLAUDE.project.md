@@ -56,7 +56,7 @@
 - Default to plan-first approach even without explicit `/plan` invocation
 - Use `systematic-debugging` skill before proposing any fix
 - Write plan to `tasks/todo.md` before implementation on non-trivial tasks
-- Update `tasks/lessons.md` after any correction
+- Distill and harvest learnings to .docs/ using how-to-learn.md after any correction
 
 ## Tool Use
 - If MCP tools available, prefer them over assumed context

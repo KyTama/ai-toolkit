@@ -21,3 +21,10 @@
 - Context-rot prevention via structured orchestration
 - Prefer explicit planning before implementation
 - `/plan` before any feature, `/debug` before any fix, `/brainstorm` before any architecture decision
+
+## Continuous Learning Loop (Operating Soul)
+- **Lookup first**: Before starting any task, check `.docs/principles/`, `.docs/common-issues/`, and `.docs/recent-updates/`. Never re-discover what is already known.
+- **Explore before acting**: Keep mutations minimal. When unsure, explore or ask. Wait for the user's action verb before modifying files.
+- **Principle over rule**: Prefer durable "how to think" over brittle "what to do"; demote to a rule only when a test/build/lint settles it.
+- **Harvest before commit**: Distill lessons learned using `.docs/principles/how-to-learn.md` and save them under `.docs/` before committing. Commits are blocked by the git pre-commit hook unless a lesson is staged (or opted out via `SOUL_NO_LESSONS=1`).
+- **Shared over personal**: Staged lessons go to Git, not tool-specific private memory, so the entire workspace gets smarter.

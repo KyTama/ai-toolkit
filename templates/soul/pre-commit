@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# claude-soul — harvest gate (git-native, TOOL-AGNOSTIC).
+#
+# Blocks the commit UNLESS one of:
+#   (a) a learning file is staged under .docs/principles or .docs/common-issues, OR
+#   (b) you opt out consciously with  SOUL_NO_LESSONS=1 git commit …
+#
+# Best-effort: on any internal error it falls through to ALLOW — a gate must never wedge committing.
+set -u
+
+# (b) conscious opt-out — explicit env var
+[ "${SOUL_NO_LESSONS:-}" = "1" ] && exit 0
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+# (a) a learning is staged in THIS commit → harvested → allow.
+if git diff --cached --name-only 2>/dev/null | grep -Eq '^\.docs/(principles|common-issues)/'; then
+  exit 0
+fi
+
+# Otherwise: BLOCK + surface the engine.
+HTL="$ROOT/.docs/principles/how-to-learn.md"
+{
+  echo "🛑 HARVEST GATE — commit blocked: no learning staged this commit."
+  echo ""
+  echo "Pick ONE, then commit again:"
+  echo "  • There IS a lesson → distil it (engine below), write it under .docs/principles/"
+  echo "                        (judgment/taste) or .docs/common-issues/ (test-settled rule),"
+  echo "                        'git add' it, then commit again."
+  echo "  • There is NONE     → opt out consciously:  SOUL_NO_LESSONS=1 git commit …"
+  echo ""
+  if [ -f "$HTL" ]; then
+    echo "── how-to-learn (distillation engine) ─────────────────────"
+    cat "$HTL"
+    echo "───────────────────────────────────────────────────────────"
+  fi
+} >&2
+exit 1
