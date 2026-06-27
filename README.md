@@ -42,6 +42,13 @@ cd ~/projects/your-project
 ai-bootstrap .
 ```
 
+### Private/Office Project
+If the project is a private or company-specific repository and you want to prevent AI rules, instructions, and learning logs from being committed to the git history:
+```bash
+ai-bootstrap . --private  # or --office, --local-only
+```
+This automatically registers AI files (`.agent/`, `.agents/`, `.docs/`, rules symlinks, `GEMINI.md`, etc.) to `.git/info/exclude` instead of `.gitignore`, keeping your git tree pristine while retaining full local AI context!
+
 ### Existing project (no GEMINI.md / CLAUDE.md / CODEX.md yet)
 
 Same as above — bootstrap detects no existing files and creates them safely.
@@ -85,6 +92,14 @@ Then edit the Project Context section at the top:
 ## Current Phase
 ## Active Tasks
 ```
+
+## Continuous Learning Loop (Operating Soul)
+
+The toolkit features an integrated, git-native self-improvement workflow:
+- **Lookup First**: The AI is instructed to always check `.docs/principles/` and `.docs/common-issues/` at the start of any task.
+- **Explore Before Acting**: Keep changes minimal and wait for direct action verbs before modifying files.
+- **Harvest Before Commit**: Distill and save lessons learned under `.docs/` before committing.
+- **Git Hook Gatekeeper**: Commits are validated via a pre-commit hook to ensure learnings are stage-ready. You can bypass this when committing manually by setting `SOUL_NO_LESSONS=1 git commit`.
 
 ---
 
@@ -230,7 +245,8 @@ ai-toolkit/
 ├── templates/
 │   ├── GEMINI.project.md  # per-project GEMINI.md template
 │   ├── CLAUDE.project.md  # per-project CLAUDE.md template
-│   └── CODEX.project.md   # per-project CODEX.md template
+│   ├── CODEX.project.md   # per-project CODEX.md template
+│   └── soul/              # templates for Continuous Learning Loop (Soul)
 ├── _shared.md             # identity, tone, code style (tracked)
 ├── _personal.md           # stack, projects (local only, gitignored)
 ├── _personal.md.example   # template for _personal.md (tracked)
