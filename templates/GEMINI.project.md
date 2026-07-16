@@ -115,3 +115,7 @@
 - **No Laziness**: Find root causes. No temporary fixes. Senior developer standards.
 - **Minimal Impact**: Changes should only touch what's necessary. Avoid introducing bugs.
 - **Security**: When you find a security vulnerability, flag it immediately with a WARNING comment and suggest a secure alternative.
+
+### Frontend Architecture Rules (Pipeline 3)
+- **The Impeccable Standard (Performance)**: Zero Cumulative Layout Shift (CLS). Asset harus berdimensi eksplisit + lazy-loading.
+- **The Emil Kowalski Standard (Interaction)**: Dilarang raw CSS transition. Wajib Framer Motion dengan Spring Physics (`stiffness: 400, damping: 30`) untuk komponen interaktif.

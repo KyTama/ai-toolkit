@@ -28,3 +28,8 @@
 - **Principle over rule**: Prefer durable "how to think" over brittle "what to do"; demote to a rule only when a test/build/lint settles it.
 - **Harvest before commit**: Distill lessons learned using `.docs/principles/how-to-learn.md` and save them under `.docs/` before committing. Commits are blocked by the git pre-commit hook unless a lesson is staged (or opted out via `SOUL_NO_LESSONS=1`).
 - **Shared over personal**: Staged lessons go to Git, not tool-specific private memory, so the entire workspace gets smarter.
+
+## Frontend Architecture Rules (Pipeline 3)
+1. **The Impeccable Standard (Performance)**: Mandatory Zero Cumulative Layout Shift (CLS). Asset harus berdimensi eksplisit + lazy-loading.
+2. **The Emil Kowalski Standard (Interaction)**: Dilarang raw CSS transition (`transition: all 0.3s ease`). Wajib Framer Motion dengan Spring Physics (`stiffness: 400, damping: 30`) untuk komponen interaktif.
+
