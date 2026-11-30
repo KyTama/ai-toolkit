@@ -197,7 +197,8 @@ use docker-expert to review this Dockerfile
 | `ai-bootstrap . --force` | Force overwrite existing GEMINI.md / CLAUDE.md / CODEX.md (backs up old files) |
 | `ai-bootstrap ~/projects/x` | Bootstrap a specific project path |
 | `ai-rebuild` | Rebuild global GEMINI.md + CLAUDE.md + CODEX.md |
-| `ai-update` | Pull latest from antigravity-kit + awesome-skills |
+| `ai-setup-machine` | Provision a fresh machine (global skills, symlinks, hooks) |
+| `ai-update` | Pull latest antigravity-kit + global Addy Osmani skills |
 
 ---
 
@@ -236,12 +237,16 @@ use docker-expert to review this Dockerfile
 ai-toolkit/
 ├── .agent/
 │   ├── agents/       # specialist AI personas (from antigravity-kit)
-│   ├── skills/       # domain skill modules (ag-kit + awesome-skills)
+│   ├── skills/       # lean per-project skill modules (ag-kit + ui-polish + excalidraw)
 │   └── workflows/    # slash command procedures
+├── custom-skills/    # portable personal skills (flow, graphify)
+├── hooks/            # portable statusline/hook scripts
+├── manifests/        # declarative lists of global skills & plugins (no secrets)
 ├── scripts/
 │   ├── bootstrap.sh       # setup global config + project
 │   ├── rebuild-global.sh  # rebuild global config only
-│   └── update.sh          # pull latest from upstream
+│   ├── setup-machine.sh   # provision a fresh machine from manifests
+│   └── update.sh          # pull latest from upstream safely
 ├── templates/
 │   ├── GEMINI.project.md  # per-project GEMINI.md template
 │   ├── CLAUDE.project.md  # per-project CLAUDE.md template
@@ -266,6 +271,6 @@ This toolkit is built on top of the following open-source projects:
 | [antigravity-kit](https://github.com/vudovn/antigravity-kit) | vudovn | Agents, workflows, and base skills |
 | [antigravity-awesome-skills](https://github.com/sickn33/antigravity-awesome-skills) | sickn33 | Extended skill library (200+ skills) |
 
-Skills from `antigravity-awesome-skills` are cherry-picked and merged into
-`.agent/skills/` — excluding skills already provided by `antigravity-kit` to
-avoid duplication. Run `ai-update` to pull the latest from both sources.
+Skills from `antigravity-awesome-skills` can be cherry-picked explicitly via
+`AWESOME_ALLOWLIST` in `scripts/update.sh`, while Addy Osmani `agent-skills`
+are synced globally to `~/.gemini/skills/`. Run `ai-update` to pull the latest safely.
