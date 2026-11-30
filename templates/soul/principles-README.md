@@ -19,3 +19,4 @@ verbatim — distil it to a transferable principle first.
 | 1 | Explore before acting — a "?" is "tell me more", not "do it" | [explore-before-acting.md](./explore-before-acting.md) |
 | 2 | Look up before answering — read the catalog first | [catalog-lookup-first.md](./catalog-lookup-first.md) |
 | 3 | Distill and harvest learnings before commit | [learnings-before-commit.md](./learnings-before-commit.md) |
+| 4 | Reference before reinvention — adapt proven frontend patterns | [frontend-reference-before-reinvention.md](./frontend-reference-before-reinvention.md) |

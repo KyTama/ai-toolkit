@@ -105,6 +105,7 @@ if [ -n "$PROJECT_DIR" ]; then
   cp "$KIT_DIR/templates/soul/catalog-lookup-first.md" "$PROJECT_DIR/.docs/principles/catalog-lookup-first.md"
   cp "$KIT_DIR/templates/soul/learnings-before-commit.md" "$PROJECT_DIR/.docs/principles/learnings-before-commit.md"
   cp "$KIT_DIR/templates/soul/lessons-to-catalog.md" "$PROJECT_DIR/.docs/principles/lessons-to-catalog.md"
+  cp "$KIT_DIR/templates/soul/frontend-reference-before-reinvention.md" "$PROJECT_DIR/.docs/principles/frontend-reference-before-reinvention.md"
   
   cp "$KIT_DIR/templates/soul/principles-README.md" "$PROJECT_DIR/.docs/principles/README.md"
   cp "$KIT_DIR/templates/soul/common-issues-README.md" "$PROJECT_DIR/.docs/common-issues/README.md"

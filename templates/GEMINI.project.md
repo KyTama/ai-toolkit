@@ -119,3 +119,4 @@
 ### Frontend Architecture Rules (Pipeline 3)
 - **The Impeccable Standard (Performance)**: Zero Cumulative Layout Shift (CLS). Asset harus berdimensi eksplisit + lazy-loading.
 - **The Emil Kowalski Standard (Interaction)**: Dilarang raw CSS transition. Wajib Framer Motion dengan Spring Physics (`stiffness: 400, damping: 30`) untuk komponen interaktif.
+- **Reference Before Reinvention**: Saat butuh referensi component atau interaction frontend yang belum tersedia di project, cari di [21st.dev](https://21st.dev/) sebelum membuat dari nol. Adapt reference ke design system, accessibility, i18n, performance, dependency, dan motion rules project; jangan copy blind.
